@@ -48,7 +48,7 @@ form.addEventListener("submit", async (e) => {
       const body = await res.json().catch(() => null);
       throw new Error((body && body.error) || "Couldn't set your password");
     }
-    location.href = "/index.html";
+    location.href = "/home.html";
   } catch (err) {
     showError(err.message);
     submitBtn.disabled = false;

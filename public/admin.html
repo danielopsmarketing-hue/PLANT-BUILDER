@@ -18,12 +18,7 @@
       </div>
     </div>
 
-    <nav class="main-nav">
-      <a href="index.html">Builder</a>
-      <a href="admin.html" class="active">Equipment Library</a>
-      <a href="plants.html">All Plants</a>
-      <a href="users.html">Users</a>
-    </nav>
+    <nav class="main-nav" id="main-nav"></nav>
 
     <div class="toolbar">
       <button id="btn-add-equipment" class="primary">+ Add Equipment</button>
@@ -132,7 +127,7 @@
   </div>
 
   <script type="module">
-    import { requireLogin, renderUserBadge } from "./js/auth-guard.js";
+    import { requireLogin, renderUserBadge, renderNav } from "./js/auth-guard.js";
     const user = await requireLogin(); // redirects to /login.html if not authenticated
     if (user) {
       if (user.role !== "admin") {
@@ -146,6 +141,7 @@
           </div>`;
       } else {
         renderUserBadge(document.getElementById("user-badge"), user);
+        renderNav(document.getElementById("main-nav"), user);
         await import("./js/admin.js");
       }
     }

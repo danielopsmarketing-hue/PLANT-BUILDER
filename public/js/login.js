@@ -1,7 +1,7 @@
 import { currentUser } from "./auth-guard.js";
 
 const params = new URLSearchParams(location.search);
-const redirect = params.get("redirect") || "/index.html";
+const redirect = params.get("redirect") || "/home.html";
 
 // Already logged in? Skip the form.
 currentUser().then((user) => {

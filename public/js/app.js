@@ -106,7 +106,18 @@ class PlantBuilderApp {
     this.bindKeyboard();
     this.bindCatalogSearch();
     this.bindToolsPanel();
-    this.refreshLayoutList();
+    // Phase 8a: My Plants (my-plants.html) links "Open" as
+    // index.html?plant=<id> -- once the dropdown is populated, select
+    // and load that plant automatically, the same as a user picking it
+    // from the dropdown themselves.
+    this.refreshLayoutList().then(() => {
+      const plantId = new URLSearchParams(location.search).get("plant");
+      const matches = plantId && Array.from(this.els.loadSelect.options).some((o) => o.value === plantId);
+      if (matches) {
+        this.els.loadSelect.value = plantId;
+        this.loadSelected();
+      }
+    });
     this.applyViewTransform();
     this.render();
     this.resetHistory();

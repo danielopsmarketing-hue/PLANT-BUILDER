@@ -17,12 +17,7 @@
       </div>
     </div>
 
-    <nav class="main-nav">
-      <a href="index.html" class="active">Builder</a>
-      <a href="admin.html">Equipment Library</a>
-      <a href="plants.html">All Plants</a>
-      <a href="users.html">Users</a>
-    </nav>
+    <nav class="main-nav" id="main-nav"></nav>
 
     <div class="toolbar">
       <button id="btn-new" title="Clear the canvas and start a new layout">New</button>
@@ -41,6 +36,7 @@
       <button id="btn-zoom-reset" title="Reset view">Reset</button>
       <span class="toolbar-sep"></span>
       <button id="btn-ai" title="Describe a plant in plain language and preview a draft layout">AI Assistant</button>
+      <button id="btn-toggle-panels" title="Show or hide the panels dock">Panels</button>
       <button id="btn-export" class="primary" title="Export a branded PNG">Export PNG</button>
     </div>
 
@@ -104,6 +100,11 @@
         Select a piece of equipment or a connector to see details here.
       </div>
     </aside>
+
+    <aside class="panels-dock" id="panels-dock">
+      <h2>Panels</h2>
+      <div id="panels-dock-content" class="panels-dock-empty">Loading&hellip;</div>
+    </aside>
   </main>
 
   <div id="context-menu" class="context-menu hidden"></div>
@@ -148,10 +149,46 @@
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
   <script type="module">
-    import { requireLogin, renderUserBadge } from "./js/auth-guard.js";
+    import { requireLogin, renderUserBadge, renderNav, applyBranding } from "./js/auth-guard.js";
+    import { fetchPublicSettings, fetchPanels } from "./js/api.js";
+
     const user = await requireLogin(); // redirects to /login.html if not authenticated
     if (user) {
       renderUserBadge(document.getElementById("user-badge"), user);
+      renderNav(document.getElementById("main-nav"), user);
+
+      // Phase 8a: the AI panel can be switched off, and branding applied,
+      // from Settings without touching code -- see server/settings.js.
+      fetchPublicSettings()
+        .then((pub) => {
+          applyBranding(pub);
+          if (!pub["builder.aiPanelEnabled"]) document.getElementById("btn-ai").style.display = "none";
+        })
+        .catch((err) => console.error("Couldn't load app settings:", err));
+
+      // Phase 8a: the right-hand panels dock -- see server/panels.js.
+      const dockContent = document.getElementById("panels-dock-content");
+      fetchPanels()
+        .then((list) => {
+          if (list.length === 0) {
+            dockContent.className = "panels-dock-empty";
+            dockContent.textContent = "No custom panels yet. An admin can add some from Settings → Builder Panels.";
+            return;
+          }
+          dockContent.className = "";
+          const esc = (s) => { const d = document.createElement("div"); d.textContent = s ?? ""; return d.innerHTML; };
+          dockContent.innerHTML = list
+            .map((p) => `<div class="panel-card"><div class="panel-card-title">${esc(p.title)}</div><div class="panel-card-body">${esc(p.body) || "(no content yet)"}</div></div>`)
+            .join("");
+        })
+        .catch((err) => {
+          dockContent.className = "panels-dock-empty";
+          dockContent.textContent = `Couldn't load panels: ${err.message}`;
+        });
+      document.getElementById("btn-toggle-panels").addEventListener("click", () => {
+        document.getElementById("panels-dock").classList.toggle("hidden");
+      });
+
       await import("./js/app.js");
     }
   </script>

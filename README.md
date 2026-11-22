@@ -46,6 +46,12 @@ final verification actually found). In short, as of this branch:
   `server/tests/` (`cd server && npm test`), not just the scratchpad
   scripts the project was originally built and verified with. See
   "Automated test suite" below.
+- **Navigation now starts from a Home page**, role-aware throughout, with
+  a dedicated My Plants page and a Settings hub (branding, feature
+  flags, the Builder's extensible panel dock). The AI Assistant is
+  currently hidden by default via a feature flag — flip it back on from
+  Settings → Feature Flags. See "Phase 8a: navigation redesign" and
+  `NAV-REDESIGN-SPEC.md`.
 
 The equipment catalog itself has a real backend on SQLite: a small
 Express API backs a central catalog with an admin UI for managing
@@ -733,6 +739,27 @@ spanning login, core canvas, junctions, AI spec translation, batch
 commit-as-one-undo-step, and both Phase 6 management pages loading under
 real session auth — all green.
 
+## Phase 8a: navigation redesign
+
+Requested directly by the project owner, with the explicit framing that
+this session was handing the project to another agent and this was prep
+work: a Home landing page, a role-aware top nav (every page previously
+showed the same four links to every role regardless of whether they'd
+403 — flagged in `FEATURE-REVIEW.md` §1 and fixed here), a dedicated "My
+Plants" page, hiding the AI panel behind a feature flag, and an
+extensible "Builder panels" dock plus the generic Settings/`app_settings`
+system behind both it and the flag. Full detail, including the
+interpretive calls made on a few ambiguous points in the request and
+what was deliberately left for later (branding only applied to two
+pages so far, panels have no real behavior yet beyond a title and some
+text): `NAV-REDESIGN-SPEC.md`.
+
+**Tested:** `nav-redesign.spec.js`'s 7 tests (see "Automated test suite"
+below) — caught one real bug before it shipped: the Feature Flags
+checkbox compared a boolean (what the settings API actually returns)
+against the string `"false"`, which is never equal regardless of type,
+so it would have always rendered as checked no matter the real setting.
+
 ## Automated test suite
 
 Every phase above (and Phase 7's scenario) was verified with real
@@ -777,6 +804,12 @@ database via Playwright's `webServer`, with a bootstrap admin account
 - `admin-pages.spec.js` — role gating on `admin.html`/`users.html`/
   `plants.html` (UI and direct API calls alike), and that All Plants
   shows every user's layouts, not just the viewer's own.
+- `nav-redesign.spec.js` — Phase 8a: Home's role-gated blocks, the
+  role-aware nav itself, My Plants' full CRUD, Settings' admin-only
+  gate, the AI feature flag actually hiding/restoring the Builder's AI
+  button, a Builder panel appearing/disappearing in the dock after being
+  added/disabled from Settings, and the new settings/panels write
+  routes' 403s for non-admins.
 
 **A real bug this suite caught in itself, not the app:** the first version
 used a Playwright `globalSetup` to wipe the temp data directory before

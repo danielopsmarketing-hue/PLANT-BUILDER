@@ -7,6 +7,18 @@ const { loginAsAdmin } = require("./support/auth.js");
 
 test.beforeEach(async ({ page }) => {
   await loginAsAdmin(page);
+  // Phase 8a: the AI panel defaults OFF (see server/settings.js) -- this
+  // whole file is specifically about that panel, so turn it on for these
+  // tests regardless of the shipped default. nav-redesign.spec.js covers
+  // the flag/visibility behavior itself.
+  await page.evaluate(() =>
+    fetch("/api/settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({ "builder.aiPanelEnabled": true }),
+    })
+  );
   await page.goto("/index.html");
   await page.waitForSelector(".catalog-item", { timeout: 10000 });
 });

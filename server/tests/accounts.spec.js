@@ -3,13 +3,13 @@
 const { test, expect } = require("@playwright/test");
 const { loginAsAdmin, inviteAndLogin, ADMIN_EMAIL, ADMIN_PASSWORD } = require("./support/auth.js");
 
-test("logging in with valid credentials reaches the Builder", async ({ page }) => {
+test("logging in with valid credentials reaches the new Home page", async ({ page }) => {
   await page.goto("/login.html");
   await page.fill("#field-email", ADMIN_EMAIL);
   await page.fill("#field-password", ADMIN_PASSWORD);
   await page.click('button[type="submit"]');
-  await page.waitForURL(/index\.html|admin\.html|users\.html|plants\.html/, { timeout: 5000 });
-  expect(page.url()).toContain("index.html");
+  await page.waitForURL(/home\.html/, { timeout: 5000 });
+  expect(page.url()).toContain("home.html");
 });
 
 test("logging in with a wrong password is rejected and stays on the login page", async ({ page }) => {

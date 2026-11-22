@@ -8,7 +8,7 @@ async function loginAsAdmin(page) {
   await page.fill("#field-email", ADMIN_EMAIL);
   await page.fill("#field-password", ADMIN_PASSWORD);
   await page.click('button[type="submit"]');
-  await page.waitForURL(/index\.html|admin\.html|users\.html|plants\.html/, { timeout: 5000 });
+  await page.waitForURL(/home\.html|index\.html|admin\.html|users\.html|plants\.html|settings\.html/, { timeout: 5000 });
 }
 
 // Invites a fresh user (unique email per call via a counter) with the
@@ -43,7 +43,7 @@ async function inviteAndLogin(adminPage, browser, { role = "staff", firstName = 
   await page.fill("#field-password", password);
   await page.fill("#field-password-confirm", password);
   await page.click('button[type="submit"]');
-  await page.waitForURL(/index\.html/, { timeout: 5000 });
+  await page.waitForURL(/home\.html/, { timeout: 5000 });
 
   return { context, page, email, password };
 }

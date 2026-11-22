@@ -18,12 +18,7 @@
       </div>
     </div>
 
-    <nav class="main-nav">
-      <a href="index.html">Builder</a>
-      <a href="admin.html">Equipment Library</a>
-      <a href="plants.html" class="active">All Plants</a>
-      <a href="users.html">Users</a>
-    </nav>
+    <nav class="main-nav" id="main-nav"></nav>
 
     <div class="toolbar">
       <input type="text" id="plants-search" placeholder="Search by plant name or owner..." />
@@ -58,7 +53,7 @@
   </main>
 
   <script type="module">
-    import { requireLogin, renderUserBadge } from "./js/auth-guard.js";
+    import { requireLogin, renderUserBadge, renderNav } from "./js/auth-guard.js";
     const user = await requireLogin(); // redirects to /login.html if not authenticated
     if (user) {
       if (user.role !== "admin" && user.role !== "manager") {
@@ -72,6 +67,7 @@
           </div>`;
       } else {
         renderUserBadge(document.getElementById("user-badge"), user);
+        renderNav(document.getElementById("main-nav"), user);
         await import("./js/plants.js");
       }
     }

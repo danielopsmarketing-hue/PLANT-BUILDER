@@ -18,12 +18,7 @@
       </div>
     </div>
 
-    <nav class="main-nav">
-      <a href="index.html">Builder</a>
-      <a href="admin.html">Equipment Library</a>
-      <a href="plants.html">All Plants</a>
-      <a href="users.html" class="active">Users</a>
-    </nav>
+    <nav class="main-nav" id="main-nav"></nav>
 
     <div class="toolbar">
       <button id="btn-invite-user" class="primary">+ Invite User</button>
@@ -102,7 +97,7 @@
   </div>
 
   <script type="module">
-    import { requireLogin, renderUserBadge } from "./js/auth-guard.js";
+    import { requireLogin, renderUserBadge, renderNav } from "./js/auth-guard.js";
     const user = await requireLogin(); // redirects to /login.html if not authenticated
     if (user) {
       if (user.role !== "admin") {
@@ -116,6 +111,7 @@
           </div>`;
       } else {
         renderUserBadge(document.getElementById("user-badge"), user);
+        renderNav(document.getElementById("main-nav"), user);
         window.__currentUserId = user.id; // so the table can disable "change your own role/deactivate yourself"
         await import("./js/users.js");
       }

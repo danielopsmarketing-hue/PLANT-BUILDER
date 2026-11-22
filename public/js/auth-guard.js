@@ -37,6 +37,42 @@ export function renderUserBadge(container, user) {
   container.querySelector("#btn-logout").addEventListener("click", () => logout());
 }
 
+// Role-aware top nav (Phase 8a) -- replaces the old hard-coded nav that
+// showed every link to every role regardless of whether they'd 403 on
+// click (flagged in FEATURE-REVIEW.md). One definition, used by every
+// page's boot script, so the set of links and who can see them lives in
+// exactly one place.
+const NAV_ITEMS = [
+  { href: "home.html", label: "Home", roles: null },
+  { href: "index.html", label: "Builder", roles: null },
+  { href: "my-plants.html", label: "My Plants", roles: null },
+  { href: "plants.html", label: "All Plants", roles: ["admin", "manager"] },
+  { href: "settings.html", label: "Settings", roles: ["admin"] },
+];
+
+// Applies the subset of branding.* settings this pass actually wired up
+// (text + two colors) to a page's brand mark and CSS custom properties.
+// Not yet called from every page -- see NAV-REDESIGN-SPEC.md's "What's
+// NOT built yet" for the rest of the rollout.
+export function applyBranding(pub) {
+  if (pub["branding.primaryColor"]) document.documentElement.style.setProperty("--brand-primary", pub["branding.primaryColor"]);
+  if (pub["branding.accentColor"]) document.documentElement.style.setProperty("--brand-accent", pub["branding.accentColor"]);
+  const mark = document.querySelector(".brand-mark");
+  if (mark && pub["branding.logoText"]) mark.textContent = pub["branding.logoText"];
+  const name = document.querySelector(".brand-name");
+  if (name && pub["branding.appName"]) name.textContent = pub["branding.appName"];
+  const tagline = document.querySelector(".brand-tagline");
+  if (tagline && pub["branding.tagline"]) tagline.textContent = pub["branding.tagline"];
+}
+
+export function renderNav(container, user) {
+  const here = location.pathname.split("/").pop() || "home.html";
+  container.innerHTML = NAV_ITEMS
+    .filter((item) => !item.roles || item.roles.includes(user.role))
+    .map((item) => `<a href="${item.href}"${item.href === here ? ' class="active"' : ""}>${escapeHtml(item.label)}</a>`)
+    .join("");
+}
+
 function escapeHtml(str) {
   const div = document.createElement("div");
   div.textContent = str ?? "";

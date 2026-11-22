@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>OPS Group Plant Builder — Home</title>
+<link rel="stylesheet" href="css/styles.css" />
+<link rel="stylesheet" href="css/admin.css" />
+<link rel="stylesheet" href="css/auth.css" />
+</head>
+<body class="admin-body">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">OPS</div>
+      <div class="brand-text">
+        <div class="brand-name">OPS Group</div>
+        <div class="brand-tagline">Plant Builder</div>
+      </div>
+    </div>
+
+    <nav class="main-nav" id="main-nav"></nav>
+
+    <div id="user-badge" class="user-badge"></div>
+  </header>
+
+  <main class="home-main">
+    <h1 class="home-greeting" id="home-greeting">Welcome</h1>
+    <p class="home-subtitle">Pick a place to start.</p>
+
+    <div class="home-blocks" id="home-blocks"></div>
+  </main>
+
+  <script type="module">
+    import { requireLogin, renderUserBadge, renderNav, applyBranding } from "./js/auth-guard.js";
+    import { fetchPublicSettings } from "./js/api.js";
+
+    const user = await requireLogin(); // redirects to /login.html if not authenticated
+    if (user) {
+      renderUserBadge(document.getElementById("user-badge"), user);
+      renderNav(document.getElementById("main-nav"), user);
+      fetchPublicSettings().then(applyBranding).catch((err) => console.error("Couldn't load branding:", err));
+      document.getElementById("home-greeting").textContent = `Welcome, ${user.firstName}`;
+
+      const blocks = [
+        {
+          href: "index.html",
+          title: "Plant Builder",
+          desc: "Drag equipment onto a canvas, connect it into a flow, and export a branded layout.",
+          icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="9" width="6" height="6" rx="1"/><rect x="16" y="9" width="6" height="6" rx="1"/><path d="M8 12h8"/><circle cx="12" cy="12" r="2.2"/></svg>',
+          roles: null,
+        },
+        {
+          href: "my-plants.html",
+          title: "My Plants",
+          desc: "Every layout you've saved, with quick access to open, duplicate, rename, or delete.",
+          icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg>',
+          roles: null,
+        },
+        {
+          href: "settings.html",
+          title: "Admin & Settings",
+          desc: "Manage users and permissions, the equipment catalog, branding, and Builder panels.",
+          icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
+          roles: ["admin"],
+        },
+      ];
+
+      document.getElementById("home-blocks").innerHTML = blocks
+        .filter((b) => !b.roles || b.roles.includes(user.role))
+        .map((b) => `
+          <a class="home-block" href="${b.href}">
+            <div class="home-block-icon">${b.icon}</div>
+            <div class="home-block-title">${b.title}</div>
+            <div class="home-block-desc">${b.desc}</div>
+          </a>
+        `)
+        .join("");
+    }
+  </script>
+</body>
+</html>

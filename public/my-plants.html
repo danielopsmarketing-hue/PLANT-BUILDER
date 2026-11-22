@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>OPS Group Plant Builder — My Plants</title>
+<link rel="stylesheet" href="css/styles.css" />
+<link rel="stylesheet" href="css/admin.css" />
+<link rel="stylesheet" href="css/auth.css" />
+</head>
+<body class="admin-body">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">OPS</div>
+      <div class="brand-text">
+        <div class="brand-name">OPS Group</div>
+        <div class="brand-tagline">My Plants</div>
+      </div>
+    </div>
+
+    <nav class="main-nav" id="main-nav"></nav>
+
+    <div class="toolbar">
+      <a href="index.html" class="primary" style="padding:7px 16px;border-radius:5px;background:var(--brand-accent);color:#fff;text-decoration:none;font-size:13px;font-weight:600">+ New in Builder</a>
+    </div>
+
+    <div id="user-badge" class="user-badge"></div>
+  </header>
+
+  <main class="admin-main">
+    <p class="admin-intro">Every plant layout you've saved. These are yours only -- an admin or manager sees everyone's under "All Plants".</p>
+
+    <div id="my-plants-status" class="admin-status hidden"></div>
+
+    <div id="plant-cards" class="plant-cards">
+      <div class="plant-cards-empty">Loading&hellip;</div>
+    </div>
+  </main>
+
+  <script type="module">
+    import { requireLogin, renderUserBadge, renderNav } from "./js/auth-guard.js";
+    const user = await requireLogin(); // redirects to /login.html if not authenticated
+    if (user) {
+      renderUserBadge(document.getElementById("user-badge"), user);
+      renderNav(document.getElementById("main-nav"), user);
+      await import("./js/my-plants.js");
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>OPS Group Plant Builder — Settings</title>
+<link rel="stylesheet" href="css/styles.css" />
+<link rel="stylesheet" href="css/admin.css" />
+<link rel="stylesheet" href="css/auth.css" />
+</head>
+<body class="admin-body">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">OPS</div>
+      <div class="brand-text">
+        <div class="brand-name">OPS Group</div>
+        <div class="brand-tagline">Admin &amp; Settings</div>
+      </div>
+    </div>
+
+    <nav class="main-nav" id="main-nav"></nav>
+
+    <div id="user-badge" class="user-badge"></div>
+  </header>
+
+  <main class="admin-main">
+    <p class="admin-intro">
+      Everything about how the Plant Builder looks and behaves, in one place. Each section below
+      manages its own area — adding a new one later is meant to be "add a tab", not a redesign.
+    </p>
+
+    <div id="settings-status" class="admin-status hidden"></div>
+
+    <div class="settings-tabs" id="settings-tabs">
+      <button type="button" class="settings-tab active" data-tab="overview">Overview</button>
+      <button type="button" class="settings-tab" data-tab="branding">Branding</button>
+      <button type="button" class="settings-tab" data-tab="flags">Feature Flags</button>
+      <button type="button" class="settings-tab" data-tab="panels">Builder Panels</button>
+    </div>
+
+    <section class="settings-panel" id="tab-overview">
+      <p class="settings-section-title">Manage the rest of the app</p>
+      <p class="settings-section-desc">These pages haven't moved — they're just reached from here now instead of the top nav, to keep that nav short.</p>
+      <div class="settings-tiles">
+        <a class="settings-tile" href="admin.html">
+          <div class="settings-tile-title">Equipment Library</div>
+          <div class="settings-tile-desc">The product catalog reps see in the Builder — specs, images, brochure links.</div>
+        </a>
+        <a class="settings-tile" href="users.html">
+          <div class="settings-tile-title">Users</div>
+          <div class="settings-tile-desc">Invite accounts, change roles, deactivate access.</div>
+        </a>
+        <a class="settings-tile" href="plants.html">
+          <div class="settings-tile-title">All Plants</div>
+          <div class="settings-tile-desc">A read-only view of every saved plant across every account.</div>
+        </a>
+      </div>
+    </section>
+
+    <section class="settings-panel hidden" id="tab-branding">
+      <p class="settings-section-title">Branding</p>
+      <p class="settings-section-desc">Applied across the app wherever the brand mark, name, and colors appear. (Logo image upload isn't built yet — this covers text and color today.)</p>
+      <form id="branding-form">
+        <div class="field-row">
+          <label for="field-logo-text">Brand mark text (the small square in the top-left)</label>
+          <input type="text" id="field-logo-text" maxlength="4" />
+        </div>
+        <div class="field-row two-col">
+          <div>
+            <label for="field-app-name">App name</label>
+            <input type="text" id="field-app-name" />
+          </div>
+          <div>
+            <label for="field-tagline">Tagline (shown under the app name)</label>
+            <input type="text" id="field-tagline" />
+          </div>
+        </div>
+        <div class="field-row two-col">
+          <div>
+            <label for="field-primary-color">Primary color</label>
+            <input type="color" id="field-primary-color" />
+          </div>
+          <div>
+            <label for="field-accent-color">Accent color</label>
+            <input type="color" id="field-accent-color" />
+          </div>
+        </div>
+        <button type="submit" class="primary" style="padding:8px 18px;border-radius:5px;border:none;background:var(--brand-accent);color:#fff;font-size:13px;font-weight:600;cursor:pointer">Save branding</button>
+      </form>
+    </section>
+
+    <section class="settings-panel hidden" id="tab-flags">
+      <p class="settings-section-title">Feature flags</p>
+      <p class="settings-section-desc">Switch a feature off without removing the code behind it — useful while something's still being worked on.</p>
+      <div class="toggle-row">
+        <div>
+          <div class="toggle-row-label">AI Assistant in the Builder</div>
+          <div class="toggle-row-desc">Hides the "AI Assistant" button and panel from every Builder session. The feature itself stays intact for when it's ready again.</div>
+        </div>
+        <label><input type="checkbox" id="field-ai-enabled" /> Enabled</label>
+      </div>
+    </section>
+
+    <section class="settings-panel hidden" id="tab-panels">
+      <p class="settings-section-title">Builder panels</p>
+      <p class="settings-section-desc">The extensible dock on the right-hand side of the Builder. Add a panel here and it shows up for everyone — no code change needed for a new title and some notes.</p>
+
+      <form id="panel-form" style="margin-bottom:24px;background:var(--panel-bg);border:1px solid var(--border);border-radius:8px;padding:16px">
+        <input type="hidden" id="field-panel-id" />
+        <div class="field-row">
+          <label for="field-panel-title">Title</label>
+          <input type="text" id="field-panel-title" required placeholder="e.g. Site Notes" />
+        </div>
+        <div class="field-row">
+          <label for="field-panel-body">Content (plain text)</label>
+          <textarea id="field-panel-body" rows="3" style="width:100%;padding:7px 8px;border:1px solid var(--border);border-radius:5px;font-size:13px;font-family:inherit"></textarea>
+        </div>
+        <div class="modal-actions" style="margin-top:0">
+          <button type="button" id="panel-form-cancel" class="link-btn" hidden>Cancel edit</button>
+          <button type="submit" class="primary" style="padding:7px 16px;border-radius:5px;border:none;background:var(--brand-accent);color:#fff;font-size:13px;font-weight:600;cursor:pointer">Add panel</button>
+        </div>
+      </form>
+
+      <div id="panel-list"></div>
+    </section>
+  </main>
+
+  <script type="module">
+    import { requireLogin, renderUserBadge, renderNav } from "./js/auth-guard.js";
+    const user = await requireLogin(); // redirects to /login.html if not authenticated
+    if (user) {
+      if (user.role !== "admin") {
+        document.body.innerHTML = `
+          <div class="auth-body">
+            <div class="auth-card">
+              <h1 class="auth-title">Access denied</h1>
+              <p class="auth-subtitle">Settings is admin-only. You're signed in as ${user.firstName} (${user.role}).</p>
+              <a class="auth-submit" href="/index.html">Back to the Builder</a>
+            </div>
+          </div>`;
+      } else {
+        renderUserBadge(document.getElementById("user-badge"), user);
+        renderNav(document.getElementById("main-nav"), user);
+        await import("./js/settings.js");
+      }
+    }
+  </script>
+</body>
+</html>

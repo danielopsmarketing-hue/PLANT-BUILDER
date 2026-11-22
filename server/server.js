@@ -8,6 +8,8 @@ const db = require("./db");
 const auth = require("./auth");
 const plants = require("./plants");
 const ai = require("./ai");
+const settings = require("./settings");
+const panels = require("./panels");
 const { CATEGORIES } = require("./seed-data");
 
 const PORT = process.env.PORT || 4000;
@@ -69,6 +71,59 @@ function removeUploadedFile(imagePath) {
 
 app.get("/api/categories", (req, res) => {
   res.json(CATEGORIES);
+});
+
+// ---------- App settings (Phase 8a) ----------
+//
+// A generic key/value store an admin manages from the Settings hub
+// (settings.html) -- see server/settings.js for why this is one table,
+// not one per concern. /public is the subset every signed-in page is
+// allowed to read (feature flags, branding); the full list is admin-only.
+
+app.get("/api/settings/public", auth.requireAuth, (req, res) => {
+  res.json(settings.getPublic());
+});
+
+app.get("/api/settings", auth.requireAuth, auth.requireRole("admin"), (req, res) => {
+  res.json(settings.listAll());
+});
+
+app.put("/api/settings", auth.requireAuth, auth.requireRole("admin"), (req, res) => {
+  const entries = req.body || {};
+  if (typeof entries !== "object" || Array.isArray(entries)) {
+    return res.status(400).json({ error: "body must be a {key: value} object" });
+  }
+  settings.setMany(entries, req.user.id);
+  res.json(settings.listAll());
+});
+
+// ---------- Builder panels (Phase 8a) ----------
+//
+// The right-hand panel dock's registry -- see server/panels.js. Any
+// signed-in user can read the enabled list (it's what the Builder
+// itself renders); only an admin manages the registry.
+
+app.get("/api/panels", auth.requireAuth, (req, res) => {
+  res.json(panels.listEnabled());
+});
+
+app.get("/api/panels/all", auth.requireAuth, auth.requireRole("admin"), (req, res) => {
+  res.json(panels.listAll());
+});
+
+app.post("/api/panels", auth.requireAuth, auth.requireRole("admin"), (req, res) => {
+  const { title, icon, kind, body } = req.body || {};
+  res.status(201).json(panels.create({ title, icon, kind, body }));
+});
+
+app.patch("/api/panels/:id", auth.requireAuth, auth.requireRole("admin"), (req, res) => {
+  const { title, icon, body, enabled, sortOrder } = req.body || {};
+  res.json(panels.update(req.params.id, { title, icon, body, enabled, sortOrder }));
+});
+
+app.delete("/api/panels/:id", auth.requireAuth, auth.requireRole("admin"), (req, res) => {
+  panels.remove(req.params.id);
+  res.status(204).end();
 });
 
 // ---------- Auth ----------

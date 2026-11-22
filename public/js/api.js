@@ -61,3 +61,77 @@ export function updateUser(id, data) {
 export function fetchAllPlants() {
   return fetch(`${BASE}/plants-all`, { credentials: "same-origin" }).then(handle);
 }
+
+// ---------- My Plants (Phase 8a) ----------
+
+export function fetchMyPlants() {
+  return fetch(`${BASE}/plants`, { credentials: "same-origin" }).then(handle);
+}
+
+export function duplicatePlant(id) {
+  return fetch(`${BASE}/plants/${id}/duplicate`, { method: "POST", credentials: "same-origin" }).then(handle);
+}
+
+export function renamePlant(id, name) {
+  return fetch(`${BASE}/plants/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    credentials: "same-origin",
+    body: JSON.stringify({ name }),
+  }).then(handle);
+}
+
+export function deletePlant(id) {
+  return fetch(`${BASE}/plants/${id}`, { method: "DELETE", credentials: "same-origin" }).then(handle);
+}
+
+// ---------- App settings (Phase 8a) ----------
+
+export function fetchPublicSettings() {
+  return fetch(`${BASE}/settings/public`, { credentials: "same-origin" }).then(handle);
+}
+
+export function fetchAllSettings() {
+  return fetch(`${BASE}/settings`, { credentials: "same-origin" }).then(handle);
+}
+
+export function saveSettings(entries) {
+  return fetch(`${BASE}/settings`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    credentials: "same-origin",
+    body: JSON.stringify(entries),
+  }).then(handle);
+}
+
+// ---------- Builder panels (Phase 8a) ----------
+
+export function fetchPanels() {
+  return fetch(`${BASE}/panels`, { credentials: "same-origin" }).then(handle);
+}
+
+export function fetchAllPanels() {
+  return fetch(`${BASE}/panels/all`, { credentials: "same-origin" }).then(handle);
+}
+
+export function createPanel(data) {
+  return fetch(`${BASE}/panels`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "same-origin",
+    body: JSON.stringify(data),
+  }).then(handle);
+}
+
+export function updatePanel(id, data) {
+  return fetch(`${BASE}/panels/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    credentials: "same-origin",
+    body: JSON.stringify(data),
+  }).then(handle);
+}
+
+export function deletePanel(id) {
+  return fetch(`${BASE}/panels/${id}`, { method: "DELETE", credentials: "same-origin" }).then(handle);
+}

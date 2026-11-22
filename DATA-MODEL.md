@@ -75,6 +75,31 @@ a plain JS array in `server/seed-data.js`, served read-only via
 "building new products" outside the current 8 categories — see
 `FEATURE-REVIEW.md` §2.
 
+### `app_settings` (server/settings.js:9-16) — Phase 8a, generic admin-configurable key/value store
+| column | type | notes |
+|---|---|---|
+| `key` | TEXT PK | e.g. `"branding.primaryColor"`, `"builder.aiPanelEnabled"` — see `PUBLIC_KEYS` in `server/settings.js` for the full current list and their defaults |
+| `value` | TEXT NOT NULL | always stored as a string; coerced back to `boolean`/`string` on read by `coerce()` — a row never exists for a key still at its default |
+| `updatedAt` | TEXT (ISO) | |
+| `updatedBy` | TEXT, `REFERENCES users(id)` (not enforced as an FK) | |
+
+One table for every setting, not one per concern — see `NAV-REDESIGN-SPEC.md`
+for why. A key in `PUBLIC_KEYS` is readable by any signed-in user via
+`GET /api/settings/public`; anything else would only ever be readable
+admin-only via `GET /api/settings` (there are no non-public keys yet).
+
+### `nav_panels` (server/panels.js:8-19) — Phase 8a, the Builder's right-hand dock registry
+| column | type | notes |
+|---|---|---|
+| `id` | TEXT PK | UUID |
+| `title` | TEXT NOT NULL | |
+| `icon` | TEXT NOT NULL, default `'generic'` | not currently rendered anywhere (no icon set exists for these yet) — reserved for when one does |
+| `kind` | TEXT NOT NULL, default `'placeholder'` | always `"placeholder"` today — the one kind that exists. A future real panel type adds a new `kind` value and a matching renderer in `app.js`, not a schema change |
+| `body` | TEXT NOT NULL, default `''` | plain text, rendered with `white-space: pre-line` |
+| `enabled` | INTEGER (0/1) | disabled panels stay in the table (so they can be found and re-enabled) but don't render in the Builder |
+| `sortOrder` | INTEGER | display order; new panels append to the end |
+| `createdAt`, `updatedAt` | TEXT (ISO) | |
+
 ## 2. Core JSON shapes
 
 ### Category (`server/seed-data.js`, served as-is by `GET /api/categories`)
@@ -217,6 +242,14 @@ role list (`requireRole(...)`, always layered on top of `requireAuth`).
 | Method & path | Auth | Body (request) | Returns |
 |---|---|---|---|
 | `GET /api/categories` | public | — | `Category[]` |
+| `GET /api/settings/public` | auth | — | `{key: value}` of just the public-safe settings (always coerced to real types) |
+| `GET /api/settings` | **admin** | — | every setting row, `PUBLIC_KEYS` defaults merged in even if unset |
+| `PUT /api/settings` | **admin** | `{key: value, ...}` | every setting row (same shape as the GET) — batch upsert |
+| `GET /api/panels` | auth | — | `Panel[]`, enabled only, in display order — what the Builder's dock renders |
+| `GET /api/panels/all` | **admin** | — | `Panel[]`, every panel including disabled ones |
+| `POST /api/panels` | **admin** | `{title, icon?, kind?, body?}` | new `Panel`, 201 |
+| `PATCH /api/panels/:id` | **admin** | `{title?, icon?, body?, enabled?, sortOrder?}` | updated `Panel` |
+| `DELETE /api/panels/:id` | **admin** | — | 204 |
 | `POST /api/auth/login` | public | `{email, password}` | safe user, sets `pb_session` cookie |
 | `POST /api/auth/logout` | public | — | 204, clears cookie |
 | `GET /api/auth/me` | auth | — | safe user |
@@ -251,6 +284,11 @@ A catch-all error handler returns `{error: message}` with the thrown
 - **To run/test/deploy it:** `HANDOVER.md`.
 - **To find what's missing or worth building next:** `FEATURE-REVIEW.md`
   — its recommendations (categories as data, archive-not-delete,
-  role-aware nav) map directly onto the tables and routes above.
+  role-aware nav) map directly onto the tables and routes above. Its
+  role-aware-nav finding (§1) is now fixed — see `NAV-REDESIGN-SPEC.md`.
+- **The Home page / Settings hub / Builder panels / feature-flag system**
+  (`app_settings`, `nav_panels`, and everything that reads them):
+  `NAV-REDESIGN-SPEC.md` — what was asked for, what was built, and what
+  was deliberately left for follow-up.
 - **Deep design rationale for *why* things are shaped this way**
   (phase-by-phase): `README.md`.

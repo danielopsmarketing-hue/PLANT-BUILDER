@@ -25,7 +25,10 @@ not a UI suggestion:
 This matrix is solid and already tested (`server/tests/accounts.spec.js`,
 `admin-pages.spec.js`). Three real gaps found on review:
 
-- **Navigation isn't role-aware.** Every page's top nav
+- **~~Navigation isn't role-aware.~~ Fixed in Phase 8a** — see
+  `NAV-REDESIGN-SPEC.md`. Left below, unmodified, as the record of what
+  was found; the fix is a shared `renderNav()` in `auth-guard.js`.
+- **Navigation isn't role-aware.** (original finding, now resolved) Every page's top nav
   (`public/*.html`, the `<nav class="main-nav">` block) hard-codes all
   four links — Builder / Equipment Library / All Plants / Users —
   identically regardless of who's logged in. A staff user sees "Equipment
