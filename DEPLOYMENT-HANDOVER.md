@@ -252,6 +252,13 @@ middleware; full detail in `DATA-MODEL.md` §3):
 | `PATCH /api/plants/:id/template` | admin |
 | `POST /api/plants/:id/duplicate-template` | admin, manager |
 
+**One existing route's accepted fields changed, not new but worth
+calling out**: `POST`/`PUT /api/equipment` (admin, unchanged auth) now
+additionally accepts a second file field (`canvasImage`) and
+`productLineIds` alongside its existing fields — additive only, a client
+that doesn't send them still works exactly as it did before this range
+of commits.
+
 ## 7. Pre-deploy checklist
 
 Run this from `server/` before pushing to the deploy environment:
