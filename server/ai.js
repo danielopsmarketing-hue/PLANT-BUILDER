@@ -27,13 +27,17 @@ function splitIntoPhrases(prompt) {
     .slice(0, MAX_STAGES);
 }
 
-function planFromPrompt(prompt) {
+// `user` (Phase 8b) is forwarded to db.search() so the AI planner can
+// only match equipment the requesting user is actually allowed to
+// discover -- the same product-line scoping the catalog panel gets,
+// not a separate rule to keep in sync.
+function planFromPrompt(prompt, user) {
   const phrases = splitIntoPhrases(prompt);
   const equipment = [];
   const unmatchedPhrases = [];
 
   phrases.forEach((phrase, i) => {
-    const [match] = db.search(phrase, { limit: 1 });
+    const [match] = db.search(phrase, { limit: 1, user });
     if (match) {
       equipment.push({ ref: `e${i + 1}`, equipmentId: match.id, matchedPhrase: phrase, matchedName: match.name });
     } else {

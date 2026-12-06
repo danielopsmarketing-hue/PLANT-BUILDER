@@ -263,12 +263,28 @@ class PlantBuilderApp {
     window.addEventListener("mouseup", onUp);
   }
 
+  // Palette/drag-ghost thumbnail -- the small icon in the left-hand
+  // catalog panel. `imagePath` only (Phase 8b split this from the
+  // canvas image below).
   thumbHtml(item) {
     if (item.imagePath) {
       // draggable="false": browsers make <img> natively draggable, which would
       // otherwise hijack the drag gesture out from under the catalog card's
       // own drag-and-drop handling.
       return `<img src="${item.imagePath}" alt="${escapeHtml(item.name)}" class="thumb-img" draggable="false" />`;
+    }
+    return iconSvg(item.icon, item.category);
+  }
+
+  // Canvas/inspector thumbnail -- once a piece of equipment is actually
+  // placed. Prefers `canvasImagePath` (Phase 8b); falls back to the
+  // palette image, then the icon, so an item with only one image
+  // uploaded still renders everywhere exactly as it did before this
+  // split existed.
+  canvasThumbHtml(item) {
+    const src = item.canvasImagePath || item.imagePath;
+    if (src) {
+      return `<img src="${src}" alt="${escapeHtml(item.name)}" class="thumb-img" draggable="false" />`;
     }
     return iconSvg(item.icon, item.category);
   }
@@ -282,6 +298,7 @@ class PlantBuilderApp {
         const ghostHtml = el.querySelector("svg").outerHTML;
         this.startPaletteDrag(e, ghostHtml, (x, y) => {
           if (kind === "line") this.addLine(x, y);
+          else if (kind === "measurement") this.addLine(x, y, "measurement");
           else if (kind === "junction") this.addJunction(x, y);
           else this.addShape(kind, x, y);
         });
@@ -907,6 +924,11 @@ class PlantBuilderApp {
       }
       items.push({ separator: true });
       items.push({ label: "Delete", action: () => this.deleteSelection() });
+    } else if (type === "line" && this.lines.get(id)?.kind === "measurement") {
+      const line = this.lines.get(id);
+      items.push({ label: line.label ? "Edit Measurement" : "Add Measurement Label", action: () => this.editLineLabel(line) });
+      items.push({ separator: true });
+      items.push({ label: "Delete", action: () => this.deleteSelection() });
     } else {
       items.push({ label: "Delete", action: () => this.deleteSelection() });
     }
@@ -1126,7 +1148,7 @@ class PlantBuilderApp {
 
       content.innerHTML = `
         <div class="inspector-header">
-          <span class="inspector-icon">${this.thumbHtml(spec)}</span>
+          <span class="inspector-icon">${this.canvasThumbHtml(spec)}</span>
           <div>
             <div class="inspector-name">${escapeHtml(spec.name)}</div>
             <div class="inspector-model">${escapeHtml(spec.model || "")}</div>
@@ -1379,7 +1401,7 @@ class PlantBuilderApp {
       el.style.height = `${node.height}px`;
       const tickColor = spec ? colorForCategory(spec.category) : "#999";
       el.innerHTML = `
-        <div class="node-icon">${spec ? this.thumbHtml(spec) : ""}</div>
+        <div class="node-icon">${spec ? this.canvasThumbHtml(spec) : ""}</div>
         <div class="node-label">
           <div class="node-category-tick" style="background:${tickColor}"></div>
           <div class="node-name">${spec ? escapeHtml(spec.name) : "Unknown equipment"}</div>
@@ -2232,20 +2254,37 @@ class PlantBuilderApp {
     this.removeConnectorsFor(id);
   }
 
-  addLine(x, y) {
+  // `kind` (Phase 8b): "line" (default, a plain freeform line/arrow) or
+  // "measurement" -- same x1/y1/x2/y2/style shape, rendered with
+  // perpendicular tick marks at both ends and a text label the user
+  // types in (there's no real-world scale on this canvas -- see
+  // README's "Constraints" -- so this is a label a rep fills in, like
+  // "42 ft", never a computed distance).
+  addLine(x, y, kind = "line") {
     const id = `line-${this.nextId++}`;
     this.lines.set(id, {
       id,
+      kind,
       x1: snapToGrid(x - LINE_DEFAULT_LENGTH / 2),
       y1: snapToGrid(y),
       x2: snapToGrid(x + LINE_DEFAULT_LENGTH / 2),
       y2: snapToGrid(y),
       style: defaultLineStyle(),
+      label: kind === "measurement" ? "0 ft" : null,
     });
     this.selectOne("line", id);
     this.render();
     this.pushHistory();
     return id;
+  }
+
+  editLineLabel(line) {
+    this.openModal("Measurement label", "Save", (value) => {
+      line.label = value || null;
+      this.render();
+      this.pushHistory();
+    });
+    this.els.modalInput.value = line.label || "";
   }
 
   deleteLine(id) {
@@ -2370,10 +2409,56 @@ class PlantBuilderApp {
       el.addEventListener("contextmenu", (e) => this.onContextMenu(e, "line", line.id));
       svg.appendChild(el);
 
+      if (line.kind === "measurement") this.renderMeasurementDecorations(line, style);
+
       if (this.selection.length === 1 && this.selection[0].type === "line" && this.selection[0].id === line.id) {
         svg.appendChild(this.buildLineHandle(line, "1"));
         svg.appendChild(this.buildLineHandle(line, "2"));
       }
+    }
+  }
+
+  // Perpendicular tick marks at both ends (the "I-beam" look architectural
+  // dimension lines use) plus the user-typed label at the midpoint, offset
+  // to the side so it doesn't sit on top of the line itself. Purely
+  // decorative/informational -- the label is text someone typed, never a
+  // computed distance (this canvas has no real-world scale).
+  renderMeasurementDecorations(line, style) {
+    const svg = this.els.svg;
+    const dx = line.x2 - line.x1;
+    const dy = line.y2 - line.y1;
+    const len = Math.hypot(dx, dy) || 1;
+    const ux = dx / len;
+    const uy = dy / len;
+    const px = -uy;
+    const py = ux;
+    const tick = 7;
+
+    const makeTick = (cx, cy) => {
+      const t = document.createElementNS("http://www.w3.org/2000/svg", "line");
+      t.setAttribute("x1", cx - px * tick);
+      t.setAttribute("y1", cy - py * tick);
+      t.setAttribute("x2", cx + px * tick);
+      t.setAttribute("y2", cy + py * tick);
+      t.setAttribute("class", "measurement-tick");
+      t.style.stroke = style.strokeColor;
+      t.style.strokeWidth = String(style.strokeWidth);
+      return t;
+    };
+    svg.appendChild(makeTick(line.x1, line.y1));
+    svg.appendChild(makeTick(line.x2, line.y2));
+
+    if (line.label) {
+      const midX = (line.x1 + line.x2) / 2 + px * 14;
+      const midY = (line.y1 + line.y2) / 2 + py * 14;
+      const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
+      text.setAttribute("x", midX);
+      text.setAttribute("y", midY);
+      text.setAttribute("class", "measurement-label");
+      text.setAttribute("text-anchor", "middle");
+      text.setAttribute("dominant-baseline", "middle");
+      text.textContent = line.label;
+      svg.appendChild(text);
     }
   }
 

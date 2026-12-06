@@ -5,7 +5,7 @@
 // to move from one persistence backend to the other.
 
 const crypto = require("crypto");
-const { db } = require("./database");
+const { db, ensureColumn } = require("./database");
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS plant_projects (
@@ -24,6 +24,13 @@ db.exec(`
   )
 `);
 
+// Phase 8b: "standard" layouts an admin saves once and makes available
+// to every manager/admin to duplicate into their own My Plants -- a
+// template is just a regular plant_projects row with this flag set, not
+// a separate table, so everything else (save, autosave, versioning)
+// already works on it unchanged.
+ensureColumn("plant_projects", "isTemplate", "isTemplate INTEGER NOT NULL DEFAULT 0");
+
 class HttpError extends Error {
   constructor(status, message) {
     super(message);
@@ -32,8 +39,8 @@ class HttpError extends Error {
 }
 
 function rowToSummary(row) {
-  const { id, name, ownerId, status, version, thumbnail, createdAt, updatedAt, lastOpenedAt } = row;
-  return { id, name, ownerId, status, version, thumbnail, createdAt, updatedAt, lastOpenedAt };
+  const { id, name, ownerId, status, version, thumbnail, createdAt, updatedAt, lastOpenedAt, isTemplate } = row;
+  return { id, name, ownerId, status, version, thumbnail, createdAt, updatedAt, lastOpenedAt, isTemplate: !!isTemplate };
 }
 
 function rowToFull(row) {
@@ -108,6 +115,44 @@ function rename(id, userId, name) {
   return update(id, userId, { name });
 }
 
+// ---------- Plant templates (Phase 8b) ----------
+//
+// "Deploy to all sales managers" is built as a pull, not a push: a
+// template is visible to every manager/admin, and each one duplicates
+// their own independent copy into their My Plants when they want it --
+// there's no live link back to the template, so the admin editing or
+// deleting the template later never reaches in and changes someone's
+// already-duplicated copy. See NAV-REDESIGN-SPEC.md's successor doc for
+// why this reading was chosen over a push model.
+
+function listTemplates() {
+  return db
+    .prepare("SELECT * FROM plant_projects WHERE isTemplate = 1 AND status = 'active' ORDER BY updatedAt DESC")
+    .all()
+    .map(rowToSummary);
+}
+
+// Admin-only, and intentionally not ownership-checked against the
+// caller -- an admin can mark any active plant (including another
+// admin's) as a template, since templates are an org-wide concept, not
+// a personal one.
+function setTemplate(id, userId, isTemplate) {
+  const existing = db.prepare("SELECT * FROM plant_projects WHERE id = ?").get(id);
+  if (!existing || existing.status !== "active") throw new HttpError(404, "Plant not found");
+  const now = new Date().toISOString();
+  db.prepare("UPDATE plant_projects SET isTemplate = ?, updatedBy = ?, updatedAt = ? WHERE id = ?").run(isTemplate ? 1 : 0, userId, now, id);
+  return rowToFull(db.prepare("SELECT * FROM plant_projects WHERE id = ?").get(id));
+}
+
+// Unlike duplicate() above, this is deliberately NOT ownership-checked
+// against the caller -- it checks isTemplate instead, since the whole
+// point is letting someone who doesn't own the source plant copy it.
+function duplicateTemplate(id, userId) {
+  const existing = db.prepare("SELECT * FROM plant_projects WHERE id = ?").get(id);
+  if (!existing || existing.status !== "active" || !existing.isTemplate) throw new HttpError(404, "Template not found");
+  return create(userId, { name: existing.name, data: JSON.parse(existing.data) });
+}
+
 function remove(id, userId) {
   const existing = db.prepare("SELECT * FROM plant_projects WHERE id = ?").get(id);
   if (!existing || existing.status !== "active") throw new HttpError(404, "Plant not found");
@@ -117,4 +162,4 @@ function remove(id, userId) {
   db.prepare("UPDATE plant_projects SET status = 'deleted', updatedAt = ? WHERE id = ?").run(new Date().toISOString(), id);
 }
 
-module.exports = { listForUser, listAll, getForUser, create, update, duplicate, rename, remove, HttpError };
+module.exports = { listForUser, listAll, getForUser, create, update, duplicate, rename, remove, listTemplates, setTemplate, duplicateTemplate, HttpError };

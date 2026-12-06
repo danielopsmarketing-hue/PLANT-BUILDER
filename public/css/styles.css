@@ -639,6 +639,19 @@ body {
   pointer-events: all;
 }
 
+/* Phase 8b: measurement lines (Tools panel "Measure") -- the tick/label
+   decorations rendered by renderMeasurementDecorations() in app.js. */
+.measurement-tick { pointer-events: none; }
+.measurement-label {
+  font-size: 12px;
+  font-weight: 600;
+  fill: var(--text);
+  pointer-events: none;
+  paint-order: stroke;
+  stroke: var(--bg);
+  stroke-width: 3px;
+}
+
 /* ---------- Inspector ---------- */
 
 .inspector-empty { color: var(--text-muted); font-size: 14.5px; line-height: 1.6; }

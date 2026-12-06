@@ -52,7 +52,8 @@ its own table(s) on that one connection via `CREATE TABLE IF NOT EXISTS`.
 | `category` | TEXT NOT NULL | one of the 8 hard-coded category ids below — **not a foreign key**, categories aren't a table (see §2) |
 | `icon` | TEXT NOT NULL, default `'generic'` | one of 12 hard-coded icon keys matched to hand-drawn SVGs in `public/js/icons.js` |
 | `specs` | TEXT NOT NULL, default `'{}'` | JSON-encoded free-form `{label: value}` map, e.g. `{"Power": "125 hp"}` |
-| `imagePath` | TEXT (nullable) | `/uploads/<uuid>.<ext>` or NULL |
+| `imagePath` | TEXT (nullable) | `/uploads/<uuid>.<ext>` or NULL — shown in the catalog panel |
+| `canvasImagePath` | TEXT (nullable) | Phase 8b, added via `ensureColumn()` — shown once placed on the canvas; falls back to `imagePath` when unset |
 | `brochureUrl`, `stockUrl` | TEXT (nullable) | external links |
 | `createdAt`, `updatedAt` | TEXT (ISO) | **no `createdBy`/`updatedBy`** — unlike `plant_projects` below, equipment edits aren't attributed to a user (noted as a gap in `FEATURE-REVIEW.md`) |
 
@@ -67,6 +68,7 @@ its own table(s) on that one connection via `CREATE TABLE IF NOT EXISTS`.
 | `version` | TEXT NOT NULL, default `1` | increments on every update; **not currently read anywhere** — a version-history UI would just need to start querying this |
 | `thumbnail` | TEXT (nullable) | unused currently — column exists, nothing writes to it yet |
 | `data` | TEXT NOT NULL, default `'{}'` | JSON-encoded canvas state — see §3 for its internal shape |
+| `isTemplate` | INTEGER (0/1), default `0` | Phase 8b, added via `ensureColumn()` — a "standard layout" every manager/admin can see via `GET /api/plants/templates` and duplicate their own copy from. Admin-only to set, and deliberately not ownership-checked (an admin can template-ify anyone's plant) |
 | `createdAt`, `updatedAt`, `lastOpenedAt` | TEXT (ISO) | `lastOpenedAt` is bumped by `getForUser` (i.e. every time the owner opens it) |
 
 **What's deliberately *not* a table:** equipment **categories** — they're
@@ -100,6 +102,22 @@ admin-only via `GET /api/settings` (there are no non-public keys yet).
 | `sortOrder` | INTEGER | display order; new panels append to the end |
 | `createdAt`, `updatedAt` | TEXT (ISO) | |
 
+### `product_lines`, `equipment_product_lines`, `user_product_line_access` (server/product-lines.js) — Phase 8b
+Three tables for one feature, because both relationships are genuinely
+many-to-many — see `PHASE-8B-SPEC.md` §1 for the full scoping rules
+(admins unrestricted, ungrouped equipment always visible, a user with
+no grants unrestricted).
+
+| table | columns | notes |
+|---|---|---|
+| `product_lines` | `id` TEXT PK, `name` TEXT UNIQUE NOT NULL, `createdAt`, `updatedAt` | just a named tag, e.g. "Crushing — West Region" |
+| `equipment_product_lines` | `equipmentId` + `productLineId`, composite PK, both `ON DELETE CASCADE` | which lines an equipment item is tagged with; no tags = ungrouped |
+| `user_product_line_access` | `userId` + `productLineId`, composite PK, both `ON DELETE CASCADE` | which lines a user has been granted; no grants = unrestricted |
+
+`GET /api/equipment`'s `productLineIds` field on each item comes from a
+per-item lookup in `db.js`'s `rowToItem()` — small catalog, not worth a
+JOIN.
+
 ## 2. Core JSON shapes
 
 ### Category (`server/seed-data.js`, served as-is by `GET /api/categories`)
@@ -120,9 +138,11 @@ auto-order equipment it identifies — not an enforced rule.
   "category": "crushing",
   "icon": "crusher-jaw",
   "specs": { "Power": "125 hp" },      // free-form, often {}
-  "imagePath": "/uploads/xxxx.jpg",    // or null
+  "imagePath": "/uploads/xxxx.jpg",    // or null -- catalog panel
+  "canvasImagePath": "/uploads/yyyy.jpg", // or null -- Phase 8b, shown once placed; falls back to imagePath
   "brochureUrl": "https://...",        // or null
   "stockUrl": "https://...",           // or null
+  "productLineIds": ["uuid", ...],     // Phase 8b, from a join-table lookup -- [] means ungrouped/visible to everyone
   "createdAt": "2026-...", "updatedAt": "2026-..."
 }
 ```
@@ -141,6 +161,7 @@ auto-order equipment it identifies — not an enforced rule.
 {
   "id": "uuid", "name": "...", "ownerId": "uuid",
   "status": "active", "version": 3, "thumbnail": null,
+  "isTemplate": false,                 // Phase 8b -- true once an admin marks it a standard layout
   "createdBy": "uuid", "updatedBy": "uuid",
   "createdAt": "...", "updatedAt": "...", "lastOpenedAt": "...",
   "data": { "nodes": [...], "connectors": [...], "shapes": [...], "lines": [...], "junctions": [...] }
@@ -179,12 +200,18 @@ shape, or junction, by id):
   "textStyle": { "fontSize": 12.5, "bold": false, "italic": false, "color": "#1f2430", "align": "left" } }
 ```
 
-**line** (`app.js:2224-2238` — a freeform drawn line, distinct from a
-connector: not attached to any box's edges):
+**line** (`app.js`'s `addLine()` — a freeform drawn line, distinct from
+a connector: not attached to any box's edges):
 ```jsonc
-{ "id": "line-1", "x1": 100, "y1": 200, "x2": 260, "y2": 200,
-  "style": { "strokeColor": "#1f2430", "strokeWidth": 2, "lineType": "solid", "arrowStart": false, "arrowEnd": true } }
+{ "id": "line-1", "kind": "line", "x1": 100, "y1": 200, "x2": 260, "y2": 200,
+  "style": { "strokeColor": "#1f2430", "strokeWidth": 2, "lineType": "solid", "arrowStart": false, "arrowEnd": true },
+  "label": null }
 ```
+`kind: "measurement"` (Phase 8b, same shape otherwise) renders
+perpendicular tick marks at both ends plus `label` centered above the
+line -- a piece of text the user types in via the right-click menu,
+never a computed distance (this canvas has no real-world scale).
+Defaults to `"0 ft"` when first drawn.
 
 **junction** (`app.js:2204-2217` — an explicit "lines meet/branch here"
 point, distinct from an incidental crossing of two unrelated connectors):
@@ -267,13 +294,21 @@ role list (`requireRole(...)`, always layered on top of `requireAuth`).
 | `POST /api/plants/:id/duplicate` | auth | — | new plant project, `"<name> (copy)"`, 201 |
 | `DELETE /api/plants/:id` | auth | — | 204, soft-delete (`status: 'deleted'`) |
 | `GET /api/plants-all` | **admin, manager** | — | `PlantSummary[]` + `ownerName`, every active user's plants |
-| `GET /api/equipment` | public | — | `Equipment[]`, sorted by category then name |
-| `GET /api/equipment/search?q=&category=&limit=` | auth | — | `Equipment[]`, relevance-scored, max 25 — the only lookup the AI planner uses |
-| `GET /api/equipment/:id` | public | — | `Equipment` or 404 |
-| `POST /api/ai/plan` | auth | `{prompt}` | AI response shape above — 400 if prompt is empty |
-| `POST /api/equipment` | **admin** | multipart: `name, model, category, icon, specs(json), brochureUrl, stockUrl, image(file)` | new `Equipment`, 201 |
-| `PUT /api/equipment/:id` | **admin** | multipart, same fields (all optional except what you're changing) + `removeImage` | updated `Equipment` |
-| `DELETE /api/equipment/:id` | **admin** | — | 204, **hard delete**, no reference check (see `FEATURE-REVIEW.md` §1) |
+| `GET /api/plants/templates` | **admin, manager** | — | `PlantSummary[]` where `isTemplate`, every owner's — registered before `/api/plants/:id` so it isn't shadowed |
+| `PATCH /api/plants/:id/template` | **admin** | `{isTemplate}` | updated plant project — not ownership-checked, any active plant can be templated |
+| `POST /api/plants/:id/duplicate-template` | **admin, manager** | — | new plant project, owned by the caller, 201 — 404 if `:id` isn't a template |
+| `GET /api/equipment` | **auth** (Phase 8b — was public) | — | `Equipment[]`, sorted by category then name, **scoped to the caller's product-line access** (see §Product lines below) |
+| `GET /api/equipment/search?q=&category=&limit=` | auth | — | `Equipment[]`, relevance-scored, max 25, same scoping applied — the only lookup the AI planner uses |
+| `GET /api/equipment/:id` | public | — | `Equipment` or 404 — deliberately **not** scoped, so a saved layout never breaks if grants change later |
+| `POST /api/ai/plan` | auth | `{prompt}` | AI response shape above — 400 if prompt is empty; equipment matching is scoped to the caller, same as `/api/equipment/search` |
+| `POST /api/equipment` | **admin** | multipart: `name, model, category, icon, specs(json), brochureUrl, stockUrl, image(file), canvasImage(file), productLineIds(json array)` | new `Equipment`, 201 |
+| `PUT /api/equipment/:id` | **admin** | multipart, same fields (all optional except what you're changing) + `removeImage`, `removeCanvasImage` | updated `Equipment` |
+| `DELETE /api/equipment/:id` | **admin** | — | 204, **hard delete**, no reference check (see `FEATURE-REVIEW.md` §1); removes both image files |
+| `GET /api/product-lines` | **admin** | — | `ProductLine[]` |
+| `POST /api/product-lines` | **admin** | `{name}` | new `ProductLine`, 201 |
+| `DELETE /api/product-lines/:id` | **admin** | — | 204 |
+| `GET /api/users/:id/product-lines` | **admin** | — | `{productLineIds: number[]}` — that user's current grants |
+| `PUT /api/users/:id/product-lines` | **admin** | `{productLineIds: number[]}` | `{productLineIds}` — replaces the full grant set; `[]` makes the user unrestricted |
 
 Static: `public/` is served at `/`, uploaded images at `/uploads/<file>`.
 A catch-all error handler returns `{error: message}` with the thrown
@@ -290,5 +325,11 @@ A catch-all error handler returns `{error: message}` with the thrown
   (`app_settings`, `nav_panels`, and everything that reads them):
   `NAV-REDESIGN-SPEC.md` — what was asked for, what was built, and what
   was deliberately left for follow-up.
+- **Product-line access control, dual product images, plant templates,
+  and the measurement tool** (`product_lines`, `equipment_product_lines`,
+  `user_product_line_access`, `canvasImagePath`, `isTemplate`, and the
+  `kind`/`label` line fields above): `PHASE-8B-SPEC.md` — same format,
+  plus two research write-ups (radial conveyors, a draw.io-style
+  snapping audit) for items deliberately not built yet.
 - **Deep design rationale for *why* things are shaped this way**
   (phase-by-phase): `README.md`.

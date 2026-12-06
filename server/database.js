@@ -28,4 +28,15 @@ if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
 const db = new DatabaseSync(DB_FILE);
 db.exec("PRAGMA foreign_keys = ON");
 
-module.exports = { db, DATA_DIR, DB_FILE };
+// SQLite has no "ADD COLUMN IF NOT EXISTS" -- for an existing table that
+// needs a new column after it was already created (equipment.
+// canvasImagePath, plant_projects.isTemplate), check pragma table_info
+// first and only alter when it's actually missing, so re-running this on
+// every boot against an already-migrated database is a no-op.
+function ensureColumn(table, column, ddl) {
+  const columns = db.prepare(`PRAGMA table_info(${table})`).all();
+  if (columns.some((c) => c.name === column)) return;
+  db.exec(`ALTER TABLE ${table} ADD COLUMN ${ddl}`);
+}
+
+module.exports = { db, DATA_DIR, DB_FILE, ensureColumn };

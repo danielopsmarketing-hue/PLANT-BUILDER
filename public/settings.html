@@ -36,6 +36,7 @@
       <button type="button" class="settings-tab" data-tab="branding">Branding</button>
       <button type="button" class="settings-tab" data-tab="flags">Feature Flags</button>
       <button type="button" class="settings-tab" data-tab="panels">Builder Panels</button>
+      <button type="button" class="settings-tab" data-tab="product-lines">Product Lines</button>
     </div>
 
     <section class="settings-panel" id="tab-overview">
@@ -122,6 +123,18 @@
       </form>
 
       <div id="panel-list"></div>
+    </section>
+
+    <section class="settings-panel hidden" id="tab-product-lines">
+      <p class="settings-section-title">Product lines</p>
+      <p class="settings-section-desc">Tag equipment with a product line in the Equipment Library, then grant specific users access to specific lines from the Users page. An item with no product line is visible to everyone; a user with no grants sees everything.</p>
+
+      <form id="product-line-form" style="display:flex;gap:10px;margin-bottom:20px;max-width:480px">
+        <input type="text" id="field-product-line-name" required placeholder="e.g. Crushing — West Region" style="flex:1;padding:7px 10px;border:1px solid var(--border);border-radius:5px;font-size:13px" />
+        <button type="submit" class="primary" style="padding:7px 16px;border-radius:5px;border:none;background:var(--brand-accent);color:#fff;font-size:13px;font-weight:600;cursor:pointer">Add line</button>
+      </form>
+
+      <div id="product-line-list"></div>
     </section>
   </main>
 

@@ -6,8 +6,9 @@
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
-const { db, DATA_DIR } = require("./database");
+const { db, DATA_DIR, ensureColumn } = require("./database");
 const { EQUIPMENT: SEED_EQUIPMENT } = require("./seed-data");
+const productLines = require("./product-lines");
 
 const LEGACY_JSON_FILE = path.join(DATA_DIR, "equipment.json");
 
@@ -27,6 +28,14 @@ db.exec(`
   )
 `);
 
+// Phase 8b: a second image, shown when the item is actually placed on
+// the canvas -- `imagePath` (above) stays what the left-hand catalog
+// panel shows. A table that already existed before this column gets it
+// added on boot; a brand-new one already has it from the CREATE above
+// being re-run... except CREATE TABLE IF NOT EXISTS won't add it to an
+// existing table either, so this runs unconditionally either way.
+ensureColumn("equipment", "canvasImagePath", "canvasImagePath TEXT");
+
 seedIfEmpty();
 
 // First run against a fresh DB file: if an equipment.json from the old
@@ -45,8 +54,8 @@ function seedIfEmpty() {
     : SEED_EQUIPMENT.map((item) => ({ id: crypto.randomUUID(), createdAt: now, updatedAt: now, ...item }));
 
   const insert = db.prepare(`
-    INSERT INTO equipment (id, name, model, category, icon, specs, imagePath, brochureUrl, stockUrl, createdAt, updatedAt)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO equipment (id, name, model, category, icon, specs, imagePath, canvasImagePath, brochureUrl, stockUrl, createdAt, updatedAt)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   db.exec("BEGIN");
   try {
@@ -80,6 +89,7 @@ function rowParams(item) {
     item.icon || "generic",
     JSON.stringify(item.specs || {}),
     item.imagePath || null,
+    item.canvasImagePath || null,
     item.brochureUrl || null,
     item.stockUrl || null,
     item.createdAt,
@@ -89,12 +99,19 @@ function rowParams(item) {
 
 function rowToItem(row) {
   if (!row) return null;
-  return { ...row, specs: JSON.parse(row.specs) };
+  return { ...row, specs: JSON.parse(row.specs), productLineIds: productLines.getLinesForEquipment(row.id) };
 }
 
-function list() {
+// `user` is optional and, when given, scopes the result to what
+// server/product-lines.js's visibleEquipmentIdsFor() says that user may
+// discover -- see that module for the exact rules (admins unrestricted,
+// ungrouped items always visible, a user with no grants unrestricted).
+function list(user) {
   const rows = db.prepare("SELECT * FROM equipment").all();
-  return rows.map(rowToItem).sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name));
+  let items = rows.map(rowToItem);
+  const visibleIds = productLines.visibleEquipmentIdsFor(user);
+  if (visibleIds) items = items.filter((item) => visibleIds.has(item.id));
+  return items.sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name));
 }
 
 function get(id) {
@@ -111,16 +128,18 @@ function create(data) {
     icon: data.icon || "generic",
     specs: data.specs || {},
     imagePath: data.imagePath || null,
+    canvasImagePath: data.canvasImagePath || null,
     brochureUrl: data.brochureUrl || null,
     stockUrl: data.stockUrl || null,
     createdAt: now,
     updatedAt: now,
   };
   db.prepare(`
-    INSERT INTO equipment (id, name, model, category, icon, specs, imagePath, brochureUrl, stockUrl, createdAt, updatedAt)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO equipment (id, name, model, category, icon, specs, imagePath, canvasImagePath, brochureUrl, stockUrl, createdAt, updatedAt)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(...rowParams(item));
-  return item;
+  productLines.setLinesForEquipment(item.id, data.productLineIds || []);
+  return get(item.id);
 }
 
 function update(id, data) {
@@ -137,11 +156,12 @@ function update(id, data) {
     brochureUrl: data.brochureUrl !== undefined ? data.brochureUrl : existing.brochureUrl,
     stockUrl: data.stockUrl !== undefined ? data.stockUrl : existing.stockUrl,
     imagePath: data.imagePath !== undefined ? data.imagePath : existing.imagePath,
+    canvasImagePath: data.canvasImagePath !== undefined ? data.canvasImagePath : existing.canvasImagePath,
     updatedAt: new Date().toISOString(),
   };
   db.prepare(`
     UPDATE equipment
-    SET name = ?, model = ?, category = ?, icon = ?, specs = ?, imagePath = ?, brochureUrl = ?, stockUrl = ?, updatedAt = ?
+    SET name = ?, model = ?, category = ?, icon = ?, specs = ?, imagePath = ?, canvasImagePath = ?, brochureUrl = ?, stockUrl = ?, updatedAt = ?
     WHERE id = ?
   `).run(
     updated.name,
@@ -150,12 +170,14 @@ function update(id, data) {
     updated.icon,
     JSON.stringify(updated.specs),
     updated.imagePath,
+    updated.canvasImagePath,
     updated.brochureUrl,
     updated.stockUrl,
     updated.updatedAt,
     id
   );
-  return updated;
+  if (data.productLineIds !== undefined) productLines.setLinesForEquipment(id, data.productLineIds);
+  return get(id);
 }
 
 // Relevance-scored search over the catalog -- the one tool the AI plant-
@@ -164,10 +186,12 @@ function update(id, data) {
 // item(s), so it can never invent equipment that isn't actually stocked.
 // Small catalog (tens to low hundreds of rows), so plain in-memory
 // scoring over list() is simpler and plenty fast -- no need for a SQL
-// LIKE/FTS query here.
-function search(query, { category, limit = 8 } = {}) {
+// LIKE/FTS query here. `user` is forwarded to list() so the AI planner
+// is scoped to the same product-line access as the catalog panel --
+// "isolate different products from different users, including AI."
+function search(query, { category, limit = 8, user } = {}) {
   const terms = (query || "").trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const scored = list()
+  const scored = list(user)
     .filter((item) => !category || item.category === category)
     .map((item) => {
       const name = item.name.toLowerCase();

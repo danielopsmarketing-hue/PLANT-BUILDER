@@ -53,11 +53,12 @@
           <th>Role</th>
           <th>Status</th>
           <th>Last login</th>
+          <th>Product lines</th>
           <th></th>
         </tr>
       </thead>
       <tbody id="users-table-body">
-        <tr><td colspan="6" class="admin-loading">Loading users&hellip;</td></tr>
+        <tr><td colspan="7" class="admin-loading">Loading users&hellip;</td></tr>
       </tbody>
     </table>
   </main>
@@ -93,6 +94,18 @@
           <button type="submit" class="primary">Send Invitation</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <div id="product-lines-modal-backdrop" class="modal-backdrop hidden">
+    <div class="modal">
+      <h3>Product line access for <span id="product-lines-modal-name"></span></h3>
+      <p class="settings-section-desc" style="margin-top:0">Leave everything unchecked to give this user unrestricted access (the default). Check one or more to scope them to only those lines.</p>
+      <div id="product-lines-modal-checkboxes"></div>
+      <div class="modal-actions">
+        <button type="button" id="product-lines-modal-cancel">Cancel</button>
+        <button type="button" id="product-lines-modal-save" class="primary">Save</button>
+      </div>
     </div>
   </div>
 

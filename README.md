@@ -760,6 +760,24 @@ checkbox compared a boolean (what the settings API actually returns)
 against the string `"false"`, which is never equal regardless of type,
 so it would have always rendered as checked no matter the real setting.
 
+## Phase 8b: product access, templates, dual images, measurements
+
+A six-part request: per-user **product-line** access control in the
+equipment library (tagging products, granting users access, scoped to
+the AI planner too); revisiting saving so an admin can author a
+**standard plant layout** and sales managers can deploy their own copy
+of it; a second, canvas-specific product image alongside the existing
+catalog-panel image; a **measurement** tool on the canvas; and two items
+— radial conveyors and a draw.io-style snapping audit — that the
+request explicitly asked to be *researched* before building. Full
+detail, including the scoping rules, the push-vs-pull decision on
+templates (built as pull: each manager duplicates their own
+independent copy), and both research write-ups: `PHASE-8B-SPEC.md`.
+
+**Tested:** `product-lines.spec.js`, `plant-templates.spec.js`,
+`canvas-measurement.spec.js` (see "Automated test suite" below) — all
+passed on the first full run; no regressions in the existing suite.
+
 ## Automated test suite
 
 Every phase above (and Phase 7's scenario) was verified with real
@@ -810,6 +828,17 @@ database via Playwright's `webServer`, with a bootstrap admin account
   button, a Builder panel appearing/disappearing in the dock after being
   added/disabled from Settings, and the new settings/panels write
   routes' 403s for non-admins.
+- `product-lines.spec.js` — Phase 8b: creating/deleting product lines,
+  tagging equipment and granting user access with the full
+  unrestricted-by-default/ungrouped-stays-visible/admin-exempt scoping
+  behavior, the AI planner respecting the same scoping, management
+  routes being admin-only, and dual-image equipment creation.
+- `plant-templates.spec.js` — Phase 8b: marking/unmarking a plant as a
+  standard layout, a manager duplicating their own independent copy
+  while staff get a 403, and that both actions are properly gated.
+- `canvas-measurement.spec.js` — Phase 8b: the measurement tool's
+  default label and tick-mark rendering, label editing as its own undo
+  step, and that `kind`/`label` round-trip through save/load intact.
 
 **A real bug this suite caught in itself, not the app:** the first version
 used a Playwright `globalSetup` to wipe the temp data directory before

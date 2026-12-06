@@ -17,7 +17,7 @@ export function fetchCategories() {
 }
 
 export function fetchEquipment() {
-  return fetch(`${BASE}/equipment`).then(handle);
+  return fetch(`${BASE}/equipment`, { credentials: "same-origin" }).then(handle);
 }
 
 export function createEquipment(formData) {
@@ -30,6 +30,57 @@ export function updateEquipment(id, formData) {
 
 export function deleteEquipment(id) {
   return fetch(`${BASE}/equipment/${id}`, { method: "DELETE" }).then(handle);
+}
+
+// ---------- Product lines & per-user access (Phase 8b) ----------
+
+export function fetchProductLines() {
+  return fetch(`${BASE}/product-lines`, { credentials: "same-origin" }).then(handle);
+}
+
+export function createProductLine(name) {
+  return fetch(`${BASE}/product-lines`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "same-origin",
+    body: JSON.stringify({ name }),
+  }).then(handle);
+}
+
+export function deleteProductLine(id) {
+  return fetch(`${BASE}/product-lines/${id}`, { method: "DELETE", credentials: "same-origin" }).then(handle);
+}
+
+export function fetchUserProductLines(userId) {
+  return fetch(`${BASE}/users/${userId}/product-lines`, { credentials: "same-origin" }).then(handle);
+}
+
+export function saveUserProductLines(userId, productLineIds) {
+  return fetch(`${BASE}/users/${userId}/product-lines`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    credentials: "same-origin",
+    body: JSON.stringify({ productLineIds }),
+  }).then(handle);
+}
+
+// ---------- Plant templates (Phase 8b) ----------
+
+export function fetchPlantTemplates() {
+  return fetch(`${BASE}/plants/templates`, { credentials: "same-origin" }).then(handle);
+}
+
+export function setPlantTemplate(id, isTemplate) {
+  return fetch(`${BASE}/plants/${id}/template`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    credentials: "same-origin",
+    body: JSON.stringify({ isTemplate }),
+  }).then(handle);
+}
+
+export function duplicatePlantTemplate(id) {
+  return fetch(`${BASE}/plants/${id}/duplicate-template`, { method: "POST", credentials: "same-origin" }).then(handle);
 }
 
 // ---------- Users (admin-only, Phase 6a) ----------

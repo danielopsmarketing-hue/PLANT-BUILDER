@@ -1,10 +1,12 @@
-import { fetchUsers, inviteUser, updateUser } from "./api.js";
+import { fetchUsers, inviteUser, updateUser, fetchProductLines, fetchUserProductLines, saveUserProductLines } from "./api.js";
 
 const ROLES = ["admin", "manager", "staff"];
 
 class UsersApp {
   constructor() {
     this.users = [];
+    this.productLines = [];
+    this.productLinesModalUserId = null;
 
     this.els = {
       tableBody: document.getElementById("users-table-body"),
@@ -19,6 +21,11 @@ class UsersApp {
       fieldLastName: document.getElementById("field-last-name"),
       fieldEmail: document.getElementById("field-email"),
       fieldRole: document.getElementById("field-role"),
+      productLinesModalBackdrop: document.getElementById("product-lines-modal-backdrop"),
+      productLinesModalName: document.getElementById("product-lines-modal-name"),
+      productLinesModalCheckboxes: document.getElementById("product-lines-modal-checkboxes"),
+      productLinesModalCancel: document.getElementById("product-lines-modal-cancel"),
+      productLinesModalSave: document.getElementById("product-lines-modal-save"),
     };
 
     this.bind();
@@ -30,12 +37,15 @@ class UsersApp {
     document.getElementById("invite-modal-cancel").addEventListener("click", () => this.closeModal());
     this.els.form.addEventListener("submit", (e) => this.onInviteSubmit(e));
     this.els.btnCopyInviteLink.addEventListener("click", () => this.copyInviteLink());
+    this.els.productLinesModalCancel.addEventListener("click", () => this.els.productLinesModalBackdrop.classList.add("hidden"));
+    this.els.productLinesModalSave.addEventListener("click", () => this.onSaveProductLines());
   }
 
   async load() {
     this.setStatus("Loading users…");
     try {
       this.users = await fetchUsers();
+      this.productLines = await fetchProductLines();
       this.renderTable();
       this.clearStatus();
     } catch (err) {
@@ -67,6 +77,7 @@ class UsersApp {
             <td><select class="role-select" data-id="${user.id}"${isSelf ? " disabled title=\"You can't change your own role\"" : ""}>${roleOptions}</select></td>
             <td><span class="status-badge status-badge-${user.status}">${capitalize(user.status)}</span></td>
             <td>${lastLogin}</td>
+            <td><button type="button" class="link-btn" data-action="product-lines" data-id="${user.id}">Manage</button></td>
             <td class="admin-actions-cell">${statusActionBtn}</td>
           </tr>`;
       })
@@ -81,6 +92,48 @@ class UsersApp {
     }
     for (const btn of this.els.tableBody.querySelectorAll('[data-action="activate"]')) {
       btn.addEventListener("click", () => this.onStatusChange(btn.dataset.id, "active"));
+    }
+    for (const btn of this.els.tableBody.querySelectorAll('[data-action="product-lines"]')) {
+      btn.addEventListener("click", () => this.openProductLinesModal(btn.dataset.id));
+    }
+  }
+
+  // ---------- Product line access (Phase 8b) ----------
+
+  async openProductLinesModal(userId) {
+    const user = this.users.find((u) => u.id === userId);
+    this.productLinesModalUserId = userId;
+    this.els.productLinesModalName.textContent = user ? `${user.firstName} ${user.lastName}` : "";
+    if (this.productLines.length === 0) {
+      this.els.productLinesModalCheckboxes.innerHTML = `<p class="text-muted" style="font-size:13px">No product lines exist yet -- add some from Settings &rarr; Product Lines first.</p>`;
+    } else {
+      try {
+        const granted = new Set(await fetchUserProductLines(userId));
+        this.els.productLinesModalCheckboxes.innerHTML = this.productLines
+          .map(
+            (line) => `
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:400;margin-bottom:6px">
+              <input type="checkbox" class="product-line-modal-checkbox" value="${line.id}" ${granted.has(line.id) ? "checked" : ""} />
+              ${escapeHtml(line.name)}
+            </label>`
+          )
+          .join("");
+      } catch (err) {
+        this.setStatus(`Couldn't load this user's access: ${err.message}`, true);
+        return;
+      }
+    }
+    this.els.productLinesModalBackdrop.classList.remove("hidden");
+  }
+
+  async onSaveProductLines() {
+    const ids = Array.from(this.els.productLinesModalCheckboxes.querySelectorAll(".product-line-modal-checkbox:checked")).map((el) => el.value);
+    try {
+      await saveUserProductLines(this.productLinesModalUserId, ids);
+      this.els.productLinesModalBackdrop.classList.add("hidden");
+      this.setStatus("Product line access updated.", false, true);
+    } catch (err) {
+      this.setStatus(`Couldn't save: ${err.message}`, true);
     }
   }
 

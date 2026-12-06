@@ -94,12 +94,26 @@
         </div>
 
         <div class="field-row">
-          <label for="field-image">Product image</label>
+          <label for="field-image">Palette image (shown in the left-hand equipment panel)</label>
           <input type="file" id="field-image" accept="image/png,image/jpeg,image/webp,image/svg+xml" />
           <div class="image-preview-row" id="image-preview-row" hidden>
             <img id="image-preview" alt="Preview" />
             <button type="button" id="btn-remove-image" class="link-btn">Remove image</button>
           </div>
+        </div>
+
+        <div class="field-row">
+          <label for="field-canvas-image">Canvas image (shown once placed on the canvas &mdash; falls back to the palette image above if not set)</label>
+          <input type="file" id="field-canvas-image" accept="image/png,image/jpeg,image/webp,image/svg+xml" />
+          <div class="image-preview-row" id="canvas-image-preview-row" hidden>
+            <img id="canvas-image-preview" alt="Preview" />
+            <button type="button" id="btn-remove-canvas-image" class="link-btn">Remove image</button>
+          </div>
+        </div>
+
+        <div class="field-row">
+          <label>Product lines (leave all unchecked to make this item visible to everyone)</label>
+          <div id="product-lines-checkboxes"></div>
         </div>
 
         <div class="field-row">

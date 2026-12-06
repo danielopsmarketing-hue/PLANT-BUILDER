@@ -28,6 +28,15 @@
   </header>
 
   <main class="admin-main">
+    <div id="templates-section" hidden>
+      <p class="settings-section-title" style="margin-top:0">Standard layouts</p>
+      <p class="admin-intro">Saved by an admin and made available to every manager &mdash; duplicate one into your own plants below to start from it.</p>
+      <div id="template-cards" class="plant-cards" style="margin-bottom:32px">
+        <div class="plant-cards-empty">Loading&hellip;</div>
+      </div>
+    </div>
+
+    <p class="settings-section-title" style="margin-top:0">My plants</p>
     <p class="admin-intro">Every plant layout you've saved. These are yours only -- an admin or manager sees everyone's under "All Plants".</p>
 
     <div id="my-plants-status" class="admin-status hidden"></div>
@@ -43,6 +52,7 @@
     if (user) {
       renderUserBadge(document.getElementById("user-badge"), user);
       renderNav(document.getElementById("main-nav"), user);
+      window.__currentUserRole = user.role; // so the page can show templates + "Make template" to admin/manager only
       await import("./js/my-plants.js");
     }
   </script>

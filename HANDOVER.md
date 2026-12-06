@@ -11,12 +11,16 @@ that before picking a first task. `DATA-MODEL.md` is the full schema/API
 reference — every database table, every JSON shape passed between
 frontend and backend, and every HTTP route — written assuming zero prior
 context, so you don't have to reverse-engineer the data model from
-source before making a change. `NAV-REDESIGN-SPEC.md` covers the most
-recent work: a Home page, a role-aware nav, a "My Plants" page, a
-Settings hub (branding, feature flags, the Builder's extensible panel
-dock), and the AI panel being hidden behind a flag — what was asked
-for, the calls made on a few ambiguous points, and what's explicitly
-left for later.
+source before making a change. `NAV-REDESIGN-SPEC.md` covers the Home
+page / role-aware nav / My Plants / Settings hub / AI-panel-feature-flag
+work. `PHASE-8B-SPEC.md` covers the round after that: per-user
+product-line access control (including the AI planner), dual
+palette/canvas product images, admin-authored plant templates deployed
+to sales managers, a canvas measurement tool, and two research
+write-ups (radial conveyors, a draw.io-style snapping audit) for items
+that were explicitly asked to be researched rather than built blind —
+each spec has what was asked for, the calls made on ambiguous points,
+and what's explicitly left for later.
 
 ## TL;DR
 
@@ -24,7 +28,7 @@ A drag-and-drop sales tool: reps lay out crushing/screening equipment on
 a canvas, connect it into a flow, and export a branded PNG for a quote.
 Node/Express + SQLite backend, vanilla-JS canvas frontend, real
 session-cookie auth with roles (admin/manager/staff), a committed
-Playwright test suite (40 tests, all green as of this handover), and CI.
+Playwright test suite (51 tests, all green as of this handover), and CI.
 Feature-complete for all three originally-planned streams (AI plant
 input, advanced canvas, staff backend) — see "What's actually left"
 below for the real remaining gaps.

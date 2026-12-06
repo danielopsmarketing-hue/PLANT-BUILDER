@@ -3,14 +3,20 @@
 // scoped, same as the Builder's own Save/Load dropdown). This doesn't
 // replace that dropdown -- it's a better place to browse, rename,
 // duplicate, or delete a layout than a cramped <select>.
-import { fetchMyPlants, duplicatePlant, renamePlant, deletePlant } from "./api.js";
+import { fetchMyPlants, duplicatePlant, renamePlant, deletePlant, fetchPlantTemplates, setPlantTemplate, duplicatePlantTemplate } from "./api.js";
+
+const role = window.__currentUserRole;
+const canSeeTemplates = role === "admin" || role === "manager";
 
 class MyPlantsApp {
   constructor() {
     this.plants = [];
+    this.templates = [];
     this.els = {
       cards: document.getElementById("plant-cards"),
       status: document.getElementById("my-plants-status"),
+      templatesSection: document.getElementById("templates-section"),
+      templateCards: document.getElementById("template-cards"),
     };
     this.load();
   }
@@ -19,8 +25,59 @@ class MyPlantsApp {
     try {
       this.plants = await fetchMyPlants();
       this.render();
+      if (canSeeTemplates) {
+        this.els.templatesSection.hidden = false;
+        this.templates = await fetchPlantTemplates();
+        this.renderTemplates();
+      }
     } catch (err) {
       this.setStatus(`Couldn't load your plants: ${err.message}`, true);
+    }
+  }
+
+  renderTemplates() {
+    if (this.templates.length === 0) {
+      this.els.templateCards.innerHTML = `<div class="plant-cards-empty">No standard layouts yet. ${role === "admin" ? 'Save one, then click "Make template" below.' : "Check back later."}</div>`;
+      return;
+    }
+    this.els.templateCards.innerHTML = this.templates
+      .map(
+        (t) => `
+        <div class="plant-card" data-id="${t.id}">
+          <div class="plant-card-name">${escapeHtml(t.name)}</div>
+          <div class="plant-card-meta">Updated ${new Date(t.updatedAt).toLocaleDateString()}</div>
+          <div class="plant-card-actions">
+            <button type="button" class="link-btn" data-action="use-template">Use this template</button>
+          </div>
+        </div>`
+      )
+      .join("");
+    for (const btn of this.els.templateCards.querySelectorAll('[data-action="use-template"]')) {
+      btn.addEventListener("click", () => this.onUseTemplate(btn.closest(".plant-card").dataset.id));
+    }
+  }
+
+  async onUseTemplate(id) {
+    try {
+      await duplicatePlantTemplate(id);
+      await this.load();
+      this.setStatus("Added to My Plants.", false, true);
+    } catch (err) {
+      this.setStatus(`Couldn't use this template: ${err.message}`, true);
+    }
+  }
+
+  async onToggleTemplate(id) {
+    const plant = this.plants.find((p) => p.id === id);
+    if (!plant) return;
+    const makeTemplate = !plant.isTemplate;
+    if (makeTemplate && !confirm(`Make "${plant.name}" a standard layout? Every manager will be able to duplicate it into their own plants.`)) return;
+    try {
+      await setPlantTemplate(id, makeTemplate);
+      await this.load();
+      this.setStatus(makeTemplate ? "Now a standard layout." : "No longer a standard layout.", false, true);
+    } catch (err) {
+      this.setStatus(`Couldn't update: ${err.message}`, true);
     }
   }
 
@@ -34,11 +91,12 @@ class MyPlantsApp {
         (p) => `
         <div class="plant-card" data-id="${p.id}">
           <div class="plant-card-name">${escapeHtml(p.name)}</div>
-          <div class="plant-card-meta">Updated ${new Date(p.updatedAt).toLocaleDateString()} &middot; v${p.version}</div>
+          <div class="plant-card-meta">Updated ${new Date(p.updatedAt).toLocaleDateString()} &middot; v${p.version}${p.isTemplate ? ' &middot; <b style="color:var(--brand-accent)">Standard layout</b>' : ""}</div>
           <div class="plant-card-actions">
             <a class="link-btn" href="index.html?plant=${encodeURIComponent(p.id)}">Open</a>
             <button type="button" class="link-btn" data-action="duplicate">Duplicate</button>
             <button type="button" class="link-btn" data-action="rename">Rename</button>
+            ${role === "admin" ? `<button type="button" class="link-btn" data-action="toggle-template">${p.isTemplate ? "Unmake template" : "Make template"}</button>` : ""}
             <button type="button" class="link-btn danger-link" data-action="delete">Delete</button>
           </div>
         </div>`
@@ -47,6 +105,9 @@ class MyPlantsApp {
 
     for (const btn of this.els.cards.querySelectorAll('[data-action="duplicate"]')) {
       btn.addEventListener("click", () => this.onDuplicate(btn.closest(".plant-card").dataset.id));
+    }
+    for (const btn of this.els.cards.querySelectorAll('[data-action="toggle-template"]')) {
+      btn.addEventListener("click", () => this.onToggleTemplate(btn.closest(".plant-card").dataset.id));
     }
     for (const btn of this.els.cards.querySelectorAll('[data-action="rename"]')) {
       btn.addEventListener("click", () => this.onRename(btn.closest(".plant-card").dataset.id));

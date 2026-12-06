@@ -10,6 +10,7 @@ const plants = require("./plants");
 const ai = require("./ai");
 const settings = require("./settings");
 const panels = require("./panels");
+const productLines = require("./product-lines");
 const { CATEGORIES } = require("./seed-data");
 
 const PORT = process.env.PORT || 4000;
@@ -216,6 +217,14 @@ app.post("/api/plants", auth.requireAuth, (req, res) => {
   res.status(201).json(plants.create(req.user.id, { name, data }));
 });
 
+// Phase 8b: "standard" layouts for managers to duplicate into their own
+// My Plants -- placed before /api/plants/:id so the literal "templates"
+// path isn't swallowed by the :id param route (see server/plants.js's
+// "Plant templates" section for the push-vs-pull design note).
+app.get("/api/plants/templates", auth.requireAuth, auth.requireRole("admin", "manager"), (req, res) => {
+  res.json(plants.listTemplates());
+});
+
 app.get("/api/plants/:id", auth.requireAuth, (req, res) => {
   const plant = plants.getForUser(req.params.id, req.user.id);
   if (!plant) return res.status(404).json({ error: "Not found" });
@@ -236,6 +245,14 @@ app.post("/api/plants/:id/duplicate", auth.requireAuth, (req, res) => {
   res.status(201).json(plants.duplicate(req.params.id, req.user.id));
 });
 
+app.patch("/api/plants/:id/template", auth.requireAuth, auth.requireRole("admin"), (req, res) => {
+  res.json(plants.setTemplate(req.params.id, req.user.id, !!req.body?.isTemplate));
+});
+
+app.post("/api/plants/:id/duplicate-template", auth.requireAuth, auth.requireRole("admin", "manager"), (req, res) => {
+  res.status(201).json(plants.duplicateTemplate(req.params.id, req.user.id));
+});
+
 app.delete("/api/plants/:id", auth.requireAuth, (req, res) => {
   plants.remove(req.params.id, req.user.id);
   res.status(204).end();
@@ -247,20 +264,27 @@ app.get("/api/plants-all", auth.requireAuth, auth.requireRole("admin", "manager"
 
 // ---------- Equipment ----------
 
-app.get("/api/equipment", (req, res) => {
-  res.json(db.list());
+// Phase 8b: requires auth now (it didn't before) because the result is
+// scoped to the caller's product-line access -- see db.list() and
+// server/product-lines.js. Every page that calls this already logs the
+// user in first, so this doesn't change real-world behavior, only
+// closes an unauthenticated read that nothing used anyway.
+app.get("/api/equipment", auth.requireAuth, (req, res) => {
+  res.json(db.list(req.user));
 });
 
 // Placed before /api/equipment/:id so the literal "search" path isn't
 // swallowed by the :id param route. The one lookup tool the AI plant-input
 // pipeline (Phase 5) is allowed to use -- it can only place equipment this
-// returns, never invent something not in the catalog.
+// returns, never invent something not in the catalog, and (Phase 8b) only
+// equipment the requesting user is allowed to discover in the first place.
 app.get("/api/equipment/search", auth.requireAuth, (req, res) => {
   const { q, category, limit } = req.query;
   const parsedLimit = Number.parseInt(limit, 10);
   res.json(db.search(q, {
     category: category || undefined,
     limit: Number.isFinite(parsedLimit) && parsedLimit > 0 ? Math.min(parsedLimit, 25) : undefined,
+    user: req.user,
   }));
 });
 
@@ -280,13 +304,33 @@ app.get("/api/equipment/:id", (req, res) => {
 app.post("/api/ai/plan", auth.requireAuth, (req, res) => {
   const prompt = typeof req.body?.prompt === "string" ? req.body.prompt : "";
   if (!prompt.trim()) return res.status(400).json({ error: "prompt is required" });
-  res.json(ai.planFromPrompt(prompt));
+  res.json(ai.planFromPrompt(prompt, req.user));
 });
 
-app.post("/api/equipment", auth.requireAuth, auth.requireRole("admin"), upload.single("image"), (req, res) => {
+// Phase 8b: two images per item now -- "image" is the small icon shown
+// in the left-hand catalog panel (unchanged field name, for backward
+// compatibility), "canvasImage" is the (usually larger/more detailed)
+// picture shown once the item is actually placed on the canvas.
+const uploadEquipmentImages = upload.fields([{ name: "image", maxCount: 1 }, { name: "canvasImage", maxCount: 1 }]);
+
+function parseProductLineIds(raw) {
+  if (raw === undefined) return undefined;
+  if (Array.isArray(raw)) return raw;
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+app.post("/api/equipment", auth.requireAuth, auth.requireRole("admin"), uploadEquipmentImages, (req, res) => {
   const { name, model, category, icon, brochureUrl, stockUrl } = req.body;
+  const imageFile = req.files?.image?.[0];
+  const canvasImageFile = req.files?.canvasImage?.[0];
   if (!name || !category) {
-    if (req.file) removeUploadedFile(req.file.filename);
+    if (imageFile) removeUploadedFile(imageFile.filename);
+    if (canvasImageFile) removeUploadedFile(canvasImageFile.filename);
     return res.status(400).json({ error: "name and category are required" });
   }
   const item = db.create({
@@ -297,19 +341,24 @@ app.post("/api/equipment", auth.requireAuth, auth.requireRole("admin"), upload.s
     specs: parseSpecs(req.body.specs),
     brochureUrl: brochureUrl || null,
     stockUrl: stockUrl || null,
-    imagePath: req.file ? `/uploads/${req.file.filename}` : null,
+    imagePath: imageFile ? `/uploads/${imageFile.filename}` : null,
+    canvasImagePath: canvasImageFile ? `/uploads/${canvasImageFile.filename}` : null,
+    productLineIds: parseProductLineIds(req.body.productLineIds) || [],
   });
   res.status(201).json(item);
 });
 
-app.put("/api/equipment/:id", auth.requireAuth, auth.requireRole("admin"), upload.single("image"), (req, res) => {
+app.put("/api/equipment/:id", auth.requireAuth, auth.requireRole("admin"), uploadEquipmentImages, (req, res) => {
   const existing = db.get(req.params.id);
+  const imageFile = req.files?.image?.[0];
+  const canvasImageFile = req.files?.canvasImage?.[0];
   if (!existing) {
-    if (req.file) removeUploadedFile(req.file.filename);
+    if (imageFile) removeUploadedFile(imageFile.filename);
+    if (canvasImageFile) removeUploadedFile(canvasImageFile.filename);
     return res.status(404).json({ error: "Not found" });
   }
 
-  const { name, model, category, icon, brochureUrl, stockUrl, removeImage } = req.body;
+  const { name, model, category, icon, brochureUrl, stockUrl, removeImage, removeCanvasImage } = req.body;
   const data = {
     name,
     model,
@@ -318,14 +367,23 @@ app.put("/api/equipment/:id", auth.requireAuth, auth.requireRole("admin"), uploa
     specs: req.body.specs !== undefined ? parseSpecs(req.body.specs) : undefined,
     brochureUrl: brochureUrl !== undefined ? (brochureUrl || null) : undefined,
     stockUrl: stockUrl !== undefined ? (stockUrl || null) : undefined,
+    productLineIds: parseProductLineIds(req.body.productLineIds),
   };
 
-  if (req.file) {
+  if (imageFile) {
     if (existing.imagePath) removeUploadedFile(existing.imagePath);
-    data.imagePath = `/uploads/${req.file.filename}`;
+    data.imagePath = `/uploads/${imageFile.filename}`;
   } else if (removeImage === "true") {
     if (existing.imagePath) removeUploadedFile(existing.imagePath);
     data.imagePath = null;
+  }
+
+  if (canvasImageFile) {
+    if (existing.canvasImagePath) removeUploadedFile(existing.canvasImagePath);
+    data.canvasImagePath = `/uploads/${canvasImageFile.filename}`;
+  } else if (removeCanvasImage === "true") {
+    if (existing.canvasImagePath) removeUploadedFile(existing.canvasImagePath);
+    data.canvasImagePath = null;
   }
 
   const updated = db.update(req.params.id, data);
@@ -336,8 +394,34 @@ app.delete("/api/equipment/:id", auth.requireAuth, auth.requireRole("admin"), (r
   const existing = db.get(req.params.id);
   if (!existing) return res.status(404).json({ error: "Not found" });
   if (existing.imagePath) removeUploadedFile(existing.imagePath);
+  if (existing.canvasImagePath) removeUploadedFile(existing.canvasImagePath);
   db.remove(req.params.id);
   res.status(204).end();
+});
+
+// ---------- Product lines & per-user catalog access (Phase 8b) ----------
+
+app.get("/api/product-lines", auth.requireAuth, auth.requireRole("admin"), (req, res) => {
+  res.json(productLines.listLines());
+});
+
+app.post("/api/product-lines", auth.requireAuth, auth.requireRole("admin"), (req, res) => {
+  res.status(201).json(productLines.createLine(req.body?.name));
+});
+
+app.delete("/api/product-lines/:id", auth.requireAuth, auth.requireRole("admin"), (req, res) => {
+  productLines.deleteLine(req.params.id);
+  res.status(204).end();
+});
+
+app.get("/api/users/:id/product-lines", auth.requireAuth, auth.requireRole("admin"), (req, res) => {
+  res.json(productLines.getLinesForUser(req.params.id));
+});
+
+app.put("/api/users/:id/product-lines", auth.requireAuth, auth.requireRole("admin"), (req, res) => {
+  const ids = Array.isArray(req.body?.productLineIds) ? req.body.productLineIds : [];
+  productLines.setLinesForUser(req.params.id, ids);
+  res.json(productLines.getLinesForUser(req.params.id));
 });
 
 // eslint-disable-next-line no-unused-vars

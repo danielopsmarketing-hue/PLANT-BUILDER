@@ -4,12 +4,13 @@
 // NAV-REDESIGN-SPEC.md for why this is tabs on one page rather than
 // separate admin pages -- adding a new section later is "add a tab and
 // a form", not a new page with its own nav entry.
-import { fetchAllSettings, saveSettings, fetchAllPanels, createPanel, updatePanel, deletePanel } from "./api.js";
+import { fetchAllSettings, saveSettings, fetchAllPanels, createPanel, updatePanel, deletePanel, fetchProductLines, createProductLine, deleteProductLine } from "./api.js";
 
 class SettingsApp {
   constructor() {
     this.settings = {};
     this.panels = [];
+    this.productLines = [];
     this.editingPanelId = null;
     this.els = {
       status: document.getElementById("settings-status"),
@@ -27,11 +28,15 @@ class SettingsApp {
       panelTitle: document.getElementById("field-panel-title"),
       panelBody: document.getElementById("field-panel-body"),
       panelList: document.getElementById("panel-list"),
+      productLineForm: document.getElementById("product-line-form"),
+      productLineName: document.getElementById("field-product-line-name"),
+      productLineList: document.getElementById("product-line-list"),
     };
     this.bindTabs();
     this.bindBranding();
     this.bindFlags();
     this.bindPanelForm();
+    this.bindProductLineForm();
     this.load();
   }
 
@@ -51,9 +56,11 @@ class SettingsApp {
       const rows = await fetchAllSettings();
       this.settings = Object.fromEntries(rows.map((r) => [r.key, r.value]));
       this.panels = await fetchAllPanels();
+      this.productLines = await fetchProductLines();
       this.renderBranding();
       this.renderFlags();
       this.renderPanels();
+      this.renderProductLines();
     } catch (err) {
       this.setStatus(`Couldn't load settings: ${err.message}`, true);
     }
@@ -203,6 +210,56 @@ class SettingsApp {
       this.renderPanels();
     } catch (err) {
       this.setStatus(`Couldn't delete panel: ${err.message}`, true);
+    }
+  }
+
+  // ---------- Product lines ----------
+
+  renderProductLines() {
+    if (this.productLines.length === 0) {
+      this.els.productLineList.innerHTML = `<p class="text-muted" style="font-size:13px">No product lines yet.</p>`;
+      return;
+    }
+    this.els.productLineList.innerHTML = this.productLines
+      .map(
+        (line) => `
+        <div class="panel-row" data-id="${line.id}">
+          <div class="panel-row-main"><div class="panel-row-title">${escapeHtml(line.name)}</div></div>
+          <button type="button" class="link-btn danger-link" data-action="delete-line">Delete</button>
+        </div>`
+      )
+      .join("");
+    for (const row of this.els.productLineList.querySelectorAll(".panel-row")) {
+      row.querySelector('[data-action="delete-line"]').addEventListener("click", () => this.onDeleteProductLine(row.dataset.id));
+    }
+  }
+
+  bindProductLineForm() {
+    this.els.productLineForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const name = this.els.productLineName.value.trim();
+      if (!name) return;
+      try {
+        await createProductLine(name);
+        this.els.productLineForm.reset();
+        this.productLines = await fetchProductLines();
+        this.renderProductLines();
+        this.setStatus("Saved.", false, true);
+      } catch (err) {
+        this.setStatus(`Couldn't add product line: ${err.message}`, true);
+      }
+    });
+  }
+
+  async onDeleteProductLine(id) {
+    const line = this.productLines.find((l) => l.id === id);
+    if (!confirm(`Delete "${line?.name || "this product line"}"? Equipment tagged with it becomes ungrouped (visible to everyone), and any user granted access to it loses that grant.`)) return;
+    try {
+      await deleteProductLine(id);
+      this.productLines = await fetchProductLines();
+      this.renderProductLines();
+    } catch (err) {
+      this.setStatus(`Couldn't delete product line: ${err.message}`, true);
     }
   }
 
