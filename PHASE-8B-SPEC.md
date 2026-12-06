@@ -1,10 +1,11 @@
-# Phase 8b: product access, templates, measurements, and two research asks
+# Phase 8b: product access, templates, measurements, radials, and a snapping audit
 
 Companion to `NAV-REDESIGN-SPEC.md` (Phase 8a) — same format: what was
-asked, what was actually built, what was deliberately left for later,
-and (new this round) two items the request explicitly asked to be
-*researched* before building, with the findings written up here instead
-of guessed at.
+asked, what was actually built, and what was deliberately left for
+later. Two items (5 and 6) were explicitly asked to be *researched*
+before building; both were researched first in an earlier pass on this
+branch, then built as a follow-up once the research gave a concrete,
+scoped design to build to rather than a guess.
 
 ## What was asked for (verbatim intent, lightly organized)
 
@@ -22,9 +23,7 @@ of guessed at.
 6. **Audit the current drag-and-drop/snapping** against how draw.io and
    similar tools do it, and improve it.
 
-Items 1–4 are built and tested on this branch. Items 5–6 were
-researched as explicitly requested; neither was implemented blind — see
-why under each.
+All six items are built and tested on this branch.
 
 ## 1. Product lines & per-user catalog access — built
 
@@ -136,7 +135,7 @@ already used for connector labels.
 label and tick-mark rendering, label editing as its own undo step, and
 that `kind`/`label` round-trip through save/load intact.
 
-## 5. Radial conveyors — researched, not built
+## 5. Radial conveyors — researched, then built
 
 **What was asked**: a right-click "Add Radial" action, after checking
 how radial display is handled elsewhere.
@@ -153,24 +152,32 @@ fan-shaped stockpile footprint as a result. That second convention is
 the one that actually carries useful information in a *sales* layout
 (which is this tool's whole purpose) — a flat generic-conveyor symbol
 wouldn't communicate anything about why a radial stacker was chosen
-over a fixed one.
+over a fixed one. That's the convention built here.
 
-**Why this isn't built yet**: this is a genuinely new geometry paradigm
-for the canvas, not a variant of an existing shape — it needs a pivot
-point, an angle (probably user-adjustable by dragging, like the
-existing line-handle pattern), and an arc (new SVG primitive; nothing
-on this canvas currently draws a curve). The existing right-click
-context-menu system (`showContextMenu()` in `app.js`) is exactly the
-right extension point — the research didn't change that part — but
-rendering an accurate, draggable swept-arc is enough new surface area
-that it deserves its own design pass rather than a bolt-on in the same
-sitting as five other features. **Proposed next step**: a conveyor node
-gets a right-click "Add Radial" item that converts it into a variant
-with `pivotAngleStart`/`pivotAngleEnd`/`radius` fields, rendered as the
-existing conveyor icon plus a dashed arc; the arc's ends become drag
-handles the same way line/shape resize handles already work.
+**What was built**: right-click a `category: "conveying"` node →
+**Add Radial** (`toggleRadial()` in `app.js`) sets a `radial` field —
+`{angleStart, angleEnd, radius}`, degrees from the node's own center,
+0° = due east, increasing clockwise. Rendered (`renderRadials()`) as
+two faint dashed spokes from the pivot plus a dashed arc between them —
+the swept-range convention above — alongside the node's normal icon,
+which keeps rendering and dragging exactly as before. While the node is
+selected, three handles appear: one at each end of the arc (drag to
+change `angleStart`/`angleEnd`, snapped to 5° unless Alt is held, the
+same Alt-bypass convention the rest of the canvas already uses) and one
+on the arc's bisector (drag to change `radius`). "Remove Radial" clears
+the field and the node goes back to a plain conveyor. The pivot is
+simplified to the node's center rather than a chosen discharge edge —
+flagged here as the one simplification made, in case a later pass wants
+the pivot pinned to a specific side instead.
 
-## 6. Drag-and-drop & snapping audit — researched, one finding, not an overhaul
+**Tested**: `canvas-radial.spec.js` — the menu item only appears on a
+conveying-category node, `toggleRadial()`'s default fields and removal,
+the arc/spoke/handle render counts (handles only while selected),
+dragging the angle handle through a real mousedown → mousemove → mouseup
+sequence (not just calling the math directly), and that `radial`
+round-trips through save/load intact.
+
+## 6. Drag-and-drop & snapping audit — researched, then the two findings built
 
 **What the research found about draw.io specifically** (its actual
 source wasn't searchable, but its documented, user-facing behavior is):
@@ -181,41 +188,54 @@ describes the same core idea — compare the dragged shape's edges/
 centers against every nearby shape's edges/centers within a tolerance,
 and surface the closest match as a visual guide line.
 
-**What this app already does** (`computeAlignSnap()` /
+**What this app already did** (`computeAlignSnap()` /
 `startBoxDrag()` in `app.js`, read in full before writing this, not
 assumed): grid snap (24px) **and** left/right/center-X and top/bottom/
 center-Y alignment-guide snapping against every other box on the
 canvas, with the align-guide taking priority over the grid when both
-apply, and **Alt already bypasses both** — independently arrived at
-the same Alt convention draw.io documents. This is already a solid,
-correct implementation of the core pattern, not a gap.
+apply, and **Alt already bypassed both** — independently arrived at
+the same Alt convention draw.io documents. That core was already a
+solid, correct implementation of the pattern, so it was left alone.
 
 **Two real, scoped differences from draw.io/Figma-class tools, found by
-comparison, not invented**:
-- Guide lines currently render full-canvas-length (`-5000` to `5000`px,
-  `renderAlignGuides()`). draw.io/Figma-class tools draw the guide only
-  across the span actually relevant to the two aligned shapes — clearer
-  at a glance, especially if several guides can appear in one drag.
-- No **equal-spacing** guides (detecting that a dragged shape would be
-  evenly spaced between two others and snapping to that). draw.io's own
-  docs don't claim this either, but Figma/Sketch-class tools do, and
-  it's a natural complement to what's already here.
+comparison, not invented, and both now built**:
+- Guide lines used to render full-canvas-length (`-5000` to `5000`px).
+  `computeAlignSnap()` now tracks which other box produced the winning
+  match and clips the guide to the span the two boxes actually occupy
+  (plus a small 14px overshoot for legibility) — draw.io/Figma-class
+  tools draw guides this way, clearer at a glance when several can
+  appear in one drag.
+- No **equal-spacing** guide (detecting that the dragged box would sit
+  evenly spaced between two others). draw.io's own docs don't claim
+  this either, but Figma/Sketch-class tools do. `computeEqualSpacingX`/
+  `computeEqualSpacingY` now check for it — only on an axis where a
+  plain alignment match didn't already win, so alignment keeps the
+  priority it already had — requiring real overlap on the other axis
+  (so it only fires when the three boxes actually read as one row or
+  column) and enough room for two genuine gaps. A match renders as a
+  dashed bracket across each of the two gaps, in a distinct color from
+  the alignment guide so "these two gaps match" doesn't read as "these
+  edges align".
 
-**Why this isn't built yet either**: both are legitimate, bounded
-improvements to a system that's already working and already covered by
-`canvas-core.spec.js`/`canvas-styling.spec.js` — changing it carries
-real regression risk for no reason to rush. These two are the concrete,
-scoped next step (clip the guide length to the aligned shapes' extent;
-add one more candidate-guide type for equal spacing), not a rewrite.
-**No audit finding here justifies touching the drag-and-drop system
-beyond those two points** — it was not found to be behind draw.io in
-any way that matters to this tool's actual users.
+**Why this was safe to build in the same pass**: both are additive —
+the existing grid/alignment/Alt-bypass path is unchanged, equal-spacing
+only ever activates where alignment found nothing, and the existing
+`canvas-core.spec.js`/`canvas-styling.spec.js` suites still pass
+unmodified, so nothing that worked before this pass stopped working.
+
+**Tested**: `canvas-snap-guides.spec.js` — a plain alignment match still
+works (regression check), a guide's rendered extent reflects the real
+boxes rather than ±5000px, an equal-spacing match is detected and
+rendered with two equal-length gaps, equal-spacing correctly declines to
+fire when the neighbors aren't roughly in the same row, and alignment
+wins outright over equal-spacing when a position would satisfy both.
 
 ## Where this leaves the rest of the handover set
 
 - `DATA-MODEL.md` updated with the three new tables, the two new
-  equipment/plant columns, and every new route.
+  equipment/plant columns, the node `radial` field, and every new route.
 - `HANDOVER.md` points here alongside `NAV-REDESIGN-SPEC.md`.
-- Full suite: 51/51 passing (`canvas-measurement.spec.js`,
-  `plant-templates.spec.js`, `product-lines.spec.js` are new; nothing
-  existing was changed in a way that broke another test).
+- Full suite: 61/61 passing (`canvas-measurement.spec.js`,
+  `plant-templates.spec.js`, `product-lines.spec.js`,
+  `canvas-radial.spec.js`, and `canvas-snap-guides.spec.js` are new;
+  nothing existing was changed in a way that broke another test).

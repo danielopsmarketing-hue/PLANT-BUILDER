@@ -16,11 +16,12 @@ page / role-aware nav / My Plants / Settings hub / AI-panel-feature-flag
 work. `PHASE-8B-SPEC.md` covers the round after that: per-user
 product-line access control (including the AI planner), dual
 palette/canvas product images, admin-authored plant templates deployed
-to sales managers, a canvas measurement tool, and two research
-write-ups (radial conveyors, a draw.io-style snapping audit) for items
-that were explicitly asked to be researched rather than built blind —
-each spec has what was asked for, the calls made on ambiguous points,
-and what's explicitly left for later.
+to sales managers, a canvas measurement tool, right-click radial
+conveyors (a dashed swept-arc, researched before building since no
+standard symbol exists), and two scoped fixes to the drag-and-drop
+snapping system found by auditing it against draw.io/Figma-class
+tools — each spec has what was asked for, the calls made on ambiguous
+points, and what's explicitly left for later.
 
 ## TL;DR
 
@@ -28,7 +29,7 @@ A drag-and-drop sales tool: reps lay out crushing/screening equipment on
 a canvas, connect it into a flow, and export a branded PNG for a quote.
 Node/Express + SQLite backend, vanilla-JS canvas frontend, real
 session-cookie auth with roles (admin/manager/staff), a committed
-Playwright test suite (51 tests, all green as of this handover), and CI.
+Playwright test suite (61 tests, all green as of this handover), and CI.
 Feature-complete for all three originally-planned streams (AI plant
 input, advanced canvas, staff backend) — see "What's actually left"
 below for the real remaining gaps.

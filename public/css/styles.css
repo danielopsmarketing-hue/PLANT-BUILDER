@@ -461,6 +461,21 @@ body {
   stroke-dasharray: 4 3;
   pointer-events: none;
 }
+/* Phase 8b item 6: equal-spacing guides -- one dashed segment per gap,
+   rendered by renderSpacingGuide() in app.js. A distinct color from
+   .align-guide so "these two gaps match" doesn't read as "these edges
+   align". */
+.spacing-guide {
+  stroke: #0891b2;
+  stroke-width: 1.5;
+  stroke-dasharray: 3 3;
+  pointer-events: none;
+}
+.spacing-guide-tick {
+  stroke: #0891b2;
+  stroke-width: 1.5;
+  pointer-events: none;
+}
 
 .canvas-empty-hint {
   position: absolute;
@@ -651,6 +666,32 @@ body {
   stroke: var(--bg);
   stroke-width: 3px;
 }
+
+/* Phase 8b item 5: radial conveyors -- the conveyor icon plus a dashed
+   swept-arc, rendered by renderRadials() in app.js. Right-click a
+   conveyor node -> "Add Radial". */
+.radial-arc {
+  fill: none;
+  stroke: #7c3aed;
+  stroke-width: 2;
+  stroke-dasharray: 7 5;
+  pointer-events: none;
+}
+.radial-spoke {
+  stroke: #7c3aed;
+  stroke-width: 1;
+  stroke-dasharray: 2 4;
+  opacity: 0.6;
+  pointer-events: none;
+}
+.radial-handle {
+  fill: #fff;
+  stroke: #7c3aed;
+  stroke-width: 2;
+  pointer-events: all;
+}
+.radial-handle-start, .radial-handle-end { cursor: grab; }
+.radial-handle-radius { cursor: ns-resize; }
 
 /* ---------- Inspector ---------- */
 

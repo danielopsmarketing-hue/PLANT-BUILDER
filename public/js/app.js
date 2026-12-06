@@ -24,6 +24,24 @@ const JUNCTION_SIZE = 14; // small fixed-size box a connector can attach to, for
 const GRID_SIZE = 24; // matches the visual canvas background grid
 const MAGNET_RADIUS = 14; // how close a line endpoint must be to a box edge to snap
 
+// ---------- Radial conveyors (Phase 8b item 5) ----------
+// No standard P&ID symbol exists for a radial stacker. The convention
+// that actually carries information in a site/layout drawing (as opposed
+// to a P&ID) is the conveyor plus a dashed arc showing its swept range --
+// a radial stacker pivots on a fixed point and produces a fan-shaped
+// stockpile footprint. See PHASE-8B-SPEC.md item 5.
+const RADIAL_DEFAULT_SPAN = 80; // degrees, centered due east (0deg) of the pivot
+const RADIAL_MIN_RADIUS = 60;
+const RADIAL_MAX_RADIUS = 800;
+const RADIAL_ANGLE_SNAP = 5; // degrees, unless Alt held -- mirrors the grid's own Alt-bypass convention
+function defaultRadial(node) {
+  return {
+    angleStart: -RADIAL_DEFAULT_SPAN / 2,
+    angleEnd: RADIAL_DEFAULT_SPAN / 2,
+    radius: clamp(Math.max(node.width, node.height) * 2.2, RADIAL_MIN_RADIUS, RADIAL_MAX_RADIUS),
+  };
+}
+
 // ---------- Line/connector style system (Phase 3a) ----------
 const DEFAULT_STROKE_COLOR = "#374151";
 const STYLE_COLOR_PRESETS = ["#374151", "#dc2626", "#2563eb", "#059669", "#d97706", "#7c3aed"];
@@ -576,6 +594,18 @@ class PlantBuilderApp {
     return id;
   }
 
+  // Right-click "Add Radial" / "Remove Radial" on a conveyor node (Phase
+  // 8b item 5). Toggles a `radial` field on the node itself rather than a
+  // separate shape, so everything else about the node (drag, resize,
+  // connectors, delete, duplicate) keeps working unchanged. Always
+  // reassigns a new object (never mutates node.radial's fields in place)
+  // so undo/redo's shallow-copy snapshots never share a live reference.
+  toggleRadial(node) {
+    node.radial = node.radial ? null : defaultRadial(node);
+    this.renderConnectors();
+    this.pushHistory();
+  }
+
   // A "box" is anything a connector can attach to: an equipment node, a
   // Tools-panel shape, or a junction. All three have {id, x, y, width,
   // height}, so connectors, magnets, and grid-snap all work the same way
@@ -906,6 +936,14 @@ class PlantBuilderApp {
       items.push({ separator: true });
       items.push({ label: "Bring to Front", action: () => this.bringToFront(type, id) });
       items.push({ label: "Send to Back", action: () => this.sendToBack(type, id) });
+      if (type === "node") {
+        const node = this.nodes.get(id);
+        const spec = node ? this.getEquipmentById(node.equipmentId) : null;
+        if (spec?.category === "conveying") {
+          items.push({ separator: true });
+          items.push({ label: node.radial ? "Remove Radial" : "Add Radial", action: () => this.toggleRadial(node) });
+        }
+      }
     } else if (type === "connector") {
       const conn = this.connectors.get(id);
       const clickWorld = this.clientToWorld(clientX, clientY);
@@ -1507,6 +1545,13 @@ class PlantBuilderApp {
   }
 
   // ---------- Alignment guides (snap dragged box to nearby box edges/centers) ----------
+  //
+  // Phase 8b item 6: read against draw.io's documented behavior (grid
+  // snap, bounding-box alignment guides, Alt to bypass -- already matched
+  // here before this pass) and found two real, scoped gaps: guide lines
+  // ran full-canvas-length instead of clipped to the shapes they're
+  // actually about, and there was no equal-spacing guide. Both fixed
+  // below; see PHASE-8B-SPEC.md item 6 for the comparison in full.
 
   computeAlignSnap(movingBox, otherBoxes) {
     const threshold = 6 / this.view.scale;
@@ -1520,9 +1565,11 @@ class PlantBuilderApp {
     let bestXDist = threshold;
     let bestX = null;
     let guideX = null;
+    let guideXOther = null;
     let bestYDist = threshold;
     let bestY = null;
     let guideY = null;
+    let guideYOther = null;
 
     for (const other of otherBoxes) {
       const oLeft = other.x;
@@ -1541,7 +1588,7 @@ class PlantBuilderApp {
       ];
       for (const [mVal, guideVal, snapped] of xCandidates) {
         const d = Math.abs(mVal - guideVal);
-        if (d < bestXDist) { bestXDist = d; bestX = snapped; guideX = guideVal; }
+        if (d < bestXDist) { bestXDist = d; bestX = snapped; guideX = guideVal; guideXOther = other; }
       }
 
       const yCandidates = [
@@ -1553,35 +1600,159 @@ class PlantBuilderApp {
       ];
       for (const [mVal, guideVal, snapped] of yCandidates) {
         const d = Math.abs(mVal - guideVal);
-        if (d < bestYDist) { bestYDist = d; bestY = snapped; guideY = guideVal; }
+        if (d < bestYDist) { bestYDist = d; bestY = snapped; guideY = guideVal; guideYOther = other; }
       }
     }
 
     const guides = [];
-    if (guideX !== null) guides.push({ type: "v", x: guideX });
-    if (guideY !== null) guides.push({ type: "h", y: guideY });
-    return { x: bestX, y: bestY, guides };
+    // Clipped to the span the two aligned shapes actually occupy, not the
+    // whole canvas -- draw.io/Figma-class tools draw guides this way so
+    // several can appear in one drag without turning into a grid.
+    if (guideX !== null) {
+      guides.push({
+        type: "v",
+        x: guideX,
+        y1: Math.min(mTop, guideXOther.y),
+        y2: Math.max(mBottom, guideXOther.y + guideXOther.height),
+      });
+    }
+    if (guideY !== null) {
+      guides.push({
+        type: "h",
+        y: guideY,
+        x1: Math.min(mLeft, guideYOther.x),
+        x2: Math.max(mRight, guideYOther.x + guideYOther.width),
+      });
+    }
+
+    // Equal-spacing: only checked on an axis where no alignment match
+    // already won, so alignment keeps the priority it already had over
+    // the grid -- this is a complementary tier underneath it, not a
+    // competing one.
+    let snapX = bestX;
+    let snapY = bestY;
+    if (snapX === null) {
+      const spacing = this.computeEqualSpacingX(movingBox, otherBoxes, threshold);
+      if (spacing) { snapX = spacing.x; guides.push(...spacing.guides); }
+    }
+    if (snapY === null) {
+      const spacing = this.computeEqualSpacingY(movingBox, otherBoxes, threshold);
+      if (spacing) { snapY = spacing.y; guides.push(...spacing.guides); }
+    }
+
+    return { x: snapX, y: snapY, guides };
+  }
+
+  // Detects that the moving box would sit evenly spaced between two
+  // others along one axis (Figma/Sketch-class "equal spacing" -- draw.io's
+  // own docs don't claim this, but it's a natural complement to the
+  // alignment guides it does document). Requires real vertical overlap
+  // between all three boxes so it only fires when they actually read as
+  // one row, and enough room between the neighbors for two real gaps.
+  computeEqualSpacingX(movingBox, otherBoxes, threshold) {
+    const mTop = movingBox.y;
+    const mBottom = movingBox.y + movingBox.height;
+    let best = null;
+    for (const a of otherBoxes) {
+      const aRight = a.x + a.width;
+      for (const b of otherBoxes) {
+        if (a === b) continue;
+        const bLeft = b.x;
+        if (aRight >= bLeft) continue;
+        const overlap = Math.min(mBottom, a.y + a.height, b.y + b.height) - Math.max(mTop, a.y, b.y);
+        if (overlap <= 0) continue;
+
+        const gapTotal = bLeft - aRight;
+        if (gapTotal <= movingBox.width + 8) continue;
+        const idealLeft = aRight + (gapTotal - movingBox.width) / 2;
+        const d = Math.abs(movingBox.x - idealLeft);
+        if (d < threshold && (!best || d < best.d)) {
+          const y = Math.max(mTop, a.y, b.y) + overlap / 2;
+          best = {
+            d,
+            x: idealLeft,
+            guides: [
+              { type: "spacing-h", x1: aRight, x2: idealLeft, y },
+              { type: "spacing-h", x1: idealLeft + movingBox.width, x2: bLeft, y },
+            ],
+          };
+        }
+      }
+    }
+    return best;
+  }
+
+  computeEqualSpacingY(movingBox, otherBoxes, threshold) {
+    const mLeft = movingBox.x;
+    const mRight = movingBox.x + movingBox.width;
+    let best = null;
+    for (const a of otherBoxes) {
+      const aBottom = a.y + a.height;
+      for (const b of otherBoxes) {
+        if (a === b) continue;
+        const bTop = b.y;
+        if (aBottom >= bTop) continue;
+        const overlap = Math.min(mRight, a.x + a.width, b.x + b.width) - Math.max(mLeft, a.x, b.x);
+        if (overlap <= 0) continue;
+
+        const gapTotal = bTop - aBottom;
+        if (gapTotal <= movingBox.height + 8) continue;
+        const idealTop = aBottom + (gapTotal - movingBox.height) / 2;
+        const d = Math.abs(movingBox.y - idealTop);
+        if (d < threshold && (!best || d < best.d)) {
+          const x = Math.max(mLeft, a.x, b.x) + overlap / 2;
+          best = {
+            d,
+            y: idealTop,
+            guides: [
+              { type: "spacing-v", y1: aBottom, y2: idealTop, x },
+              { type: "spacing-v", y1: idealTop + movingBox.height, y2: bTop, x },
+            ],
+          };
+        }
+      }
+    }
+    return best;
   }
 
   renderAlignGuides(guides) {
     this.clearAlignGuides();
-    const svgNS = "http://www.w3.org/2000/svg";
+    const overshoot = 14; // small extension past the aligned shapes' own edges, for legibility
     for (const g of guides) {
-      const line = document.createElementNS(svgNS, "line");
-      line.setAttribute("class", "align-guide");
       if (g.type === "v") {
-        line.setAttribute("x1", g.x);
-        line.setAttribute("x2", g.x);
-        line.setAttribute("y1", -5000);
-        line.setAttribute("y2", 5000);
-      } else {
-        line.setAttribute("y1", g.y);
-        line.setAttribute("y2", g.y);
-        line.setAttribute("x1", -5000);
-        line.setAttribute("x2", 5000);
+        this.renderGuideLine(g.x, g.y1 - overshoot, g.x, g.y2 + overshoot, "align-guide");
+      } else if (g.type === "h") {
+        this.renderGuideLine(g.x1 - overshoot, g.y, g.x2 + overshoot, g.y, "align-guide");
+      } else if (g.type === "spacing-h") {
+        this.renderSpacingGuide(g.x1, g.y, g.x2, g.y);
+      } else if (g.type === "spacing-v") {
+        this.renderSpacingGuide(g.x, g.y1, g.x, g.y2);
       }
-      this.els.guideLayer.appendChild(line);
     }
+  }
+
+  renderGuideLine(x1, y1, x2, y2, cls) {
+    const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+    line.setAttribute("class", cls);
+    line.setAttribute("x1", x1);
+    line.setAttribute("y1", y1);
+    line.setAttribute("x2", x2);
+    line.setAttribute("y2", y2);
+    this.els.guideLayer.appendChild(line);
+  }
+
+  // A dashed segment spanning exactly one gap, with a small perpendicular
+  // tick at each end -- drawn once per gap, so two of these either side of
+  // the dragged box is what signals "these two gaps are equal."
+  renderSpacingGuide(x1, y1, x2, y2) {
+    this.renderGuideLine(x1, y1, x2, y2, "spacing-guide");
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const len = Math.hypot(dx, dy) || 1;
+    const px = (-dy / len) * 5;
+    const py = (dx / len) * 5;
+    this.renderGuideLine(x1 - px, y1 - py, x1 + px, y1 + py, "spacing-guide-tick");
+    this.renderGuideLine(x2 - px, y2 - py, x2 + px, y2 + py, "spacing-guide-tick");
   }
 
   clearAlignGuides() {
@@ -2170,6 +2341,7 @@ class PlantBuilderApp {
       }
     }
     this.renderFreeLines();
+    this.renderRadials();
     this.renderSelectionHighlight();
   }
 
@@ -2504,6 +2676,121 @@ class PlantBuilderApp {
       window.removeEventListener("mousemove", onMove);
       window.removeEventListener("mouseup", onUp);
       if (magnetTarget) this.setNodeHoverState(magnetTarget, false);
+      this.pushHistory();
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  }
+
+  // ---------- Radial conveyors (Phase 8b item 5) ----------
+  //
+  // Purely a visual overlay keyed off node.radial -- the node itself still
+  // renders and drags normally. Pivot is the node's own center (the
+  // simplification flagged in PHASE-8B-SPEC.md; a later pass could move it
+  // to a chosen edge instead). Angle 0 = due east of the pivot, increasing
+  // clockwise (screen y grows downward) -- there's no real-world compass
+  // direction at stake here, just a sweep range.
+  renderRadials() {
+    const svg = this.els.svg;
+    const toRad = (deg) => (deg * Math.PI) / 180;
+    const pointOnArc = (pivot, radius, deg) => ({
+      x: pivot.x + radius * Math.cos(toRad(deg)),
+      y: pivot.y + radius * Math.sin(toRad(deg)),
+    });
+
+    for (const node of this.nodes.values()) {
+      if (!node.radial) continue;
+      const { angleStart, angleEnd, radius } = node.radial;
+      const pivot = { x: node.x + node.width / 2, y: node.y + node.height / 2 };
+      const p1 = pointOnArc(pivot, radius, angleStart);
+      const p2 = pointOnArc(pivot, radius, angleEnd);
+      const sweep = angleEnd >= angleStart ? 1 : 0;
+      const largeArc = Math.abs(angleEnd - angleStart) > 180 ? 1 : 0;
+
+      const spoke1 = document.createElementNS("http://www.w3.org/2000/svg", "line");
+      spoke1.setAttribute("x1", pivot.x);
+      spoke1.setAttribute("y1", pivot.y);
+      spoke1.setAttribute("x2", p1.x);
+      spoke1.setAttribute("y2", p1.y);
+      spoke1.setAttribute("class", "radial-spoke");
+      svg.appendChild(spoke1);
+
+      const spoke2 = document.createElementNS("http://www.w3.org/2000/svg", "line");
+      spoke2.setAttribute("x1", pivot.x);
+      spoke2.setAttribute("y1", pivot.y);
+      spoke2.setAttribute("x2", p2.x);
+      spoke2.setAttribute("y2", p2.y);
+      spoke2.setAttribute("class", "radial-spoke");
+      svg.appendChild(spoke2);
+
+      const arc = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      arc.setAttribute("d", `M ${p1.x} ${p1.y} A ${radius} ${radius} 0 ${largeArc} ${sweep} ${p2.x} ${p2.y}`);
+      arc.setAttribute("class", "radial-arc");
+      arc.dataset.nodeId = node.id;
+      svg.appendChild(arc);
+
+      if (this.isSelected("node", node.id)) {
+        svg.appendChild(this.buildRadialHandle(node, "start", p1));
+        svg.appendChild(this.buildRadialHandle(node, "end", p2));
+        const bisector = (angleStart + angleEnd) / 2;
+        svg.appendChild(this.buildRadialHandle(node, "radius", pointOnArc(pivot, radius, bisector)));
+      }
+    }
+  }
+
+  buildRadialHandle(node, kind, pos) {
+    const handle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+    handle.setAttribute("cx", pos.x);
+    handle.setAttribute("cy", pos.y);
+    handle.setAttribute("r", 5);
+    handle.setAttribute("class", `radial-handle radial-handle-${kind}`);
+    if (kind === "radius") {
+      handle.addEventListener("mousedown", (e) => this.onRadialRadiusHandleMouseDown(e, node));
+    } else {
+      handle.addEventListener("mousedown", (e) => this.onRadialAngleHandleMouseDown(e, node, kind));
+    }
+    return handle;
+  }
+
+  onRadialAngleHandleMouseDown(e, node, which) {
+    e.stopPropagation();
+    e.preventDefault();
+    this.selectOne("node", node.id);
+    const key = which === "start" ? "angleStart" : "angleEnd";
+
+    const onMove = (ev) => {
+      const pivot = { x: node.x + node.width / 2, y: node.y + node.height / 2 };
+      const { x, y } = this.clientToWorld(ev.clientX, ev.clientY);
+      let angle = (Math.atan2(y - pivot.y, x - pivot.x) * 180) / Math.PI;
+      if (!ev.altKey) angle = Math.round(angle / RADIAL_ANGLE_SNAP) * RADIAL_ANGLE_SNAP;
+      node.radial = { ...node.radial, [key]: angle };
+      this.renderConnectors();
+    };
+    const onUp = () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+      this.pushHistory();
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  }
+
+  onRadialRadiusHandleMouseDown(e, node) {
+    e.stopPropagation();
+    e.preventDefault();
+    this.selectOne("node", node.id);
+
+    const onMove = (ev) => {
+      const pivot = { x: node.x + node.width / 2, y: node.y + node.height / 2 };
+      const { x, y } = this.clientToWorld(ev.clientX, ev.clientY);
+      const dist = Math.hypot(x - pivot.x, y - pivot.y);
+      const radius = clamp(ev.altKey ? dist : snapToGrid(dist), RADIAL_MIN_RADIUS, RADIAL_MAX_RADIUS);
+      node.radial = { ...node.radial, radius };
+      this.renderConnectors();
+    };
+    const onUp = () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
       this.pushHistory();
     };
     window.addEventListener("mousemove", onMove);

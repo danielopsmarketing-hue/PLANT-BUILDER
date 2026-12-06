@@ -180,8 +180,22 @@ straight to/from JSON by `storage.js` on save/load:
 itself is looked up by `equipmentId` at render time, not duplicated here:
 ```jsonc
 { "id": "node-7", "equipmentId": "<catalog uuid>", "x": 120, "y": 240,
-  "width": 140, "height": 90, "notes": "" }
+  "width": 140, "height": 90, "notes": "",
+  "radial": null }
 ```
+`radial` (Phase 8b item 5, usually `null`): set on a `category:
+"conveying"` node via right-click "Add Radial" (`toggleRadial()` in
+app.js), rendered as a dashed swept arc -- the convention a radial
+stacker is actually shown with in site/layout drawings, since no
+standard P&ID symbol exists for one (see `PHASE-8B-SPEC.md` item 5).
+When set:
+```jsonc
+"radial": { "angleStart": -40, "angleEnd": 40, "radius": 290 }
+```
+Degrees measured from the node's own center (the pivot), 0 = due east,
+increasing clockwise -- there's no real-world compass direction at
+stake, just a sweep range the user drags open with the arc's two angle
+handles plus a third handle that adjusts `radius`.
 
 **connector** (`app.js:1653-1671`, a line between two "boxes" — a node,
 shape, or junction, by id):

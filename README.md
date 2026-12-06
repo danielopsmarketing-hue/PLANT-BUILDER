@@ -760,7 +760,7 @@ checkbox compared a boolean (what the settings API actually returns)
 against the string `"false"`, which is never equal regardless of type,
 so it would have always rendered as checked no matter the real setting.
 
-## Phase 8b: product access, templates, dual images, measurements
+## Phase 8b: product access, templates, dual images, measurements, radials, snapping
 
 A six-part request: per-user **product-line** access control in the
 equipment library (tagging products, granting users access, scoped to
@@ -769,14 +769,22 @@ the AI planner too); revisiting saving so an admin can author a
 of it; a second, canvas-specific product image alongside the existing
 catalog-panel image; a **measurement** tool on the canvas; and two items
 — radial conveyors and a draw.io-style snapping audit — that the
-request explicitly asked to be *researched* before building. Full
-detail, including the scoping rules, the push-vs-pull decision on
-templates (built as pull: each manager duplicates their own
-independent copy), and both research write-ups: `PHASE-8B-SPEC.md`.
+request explicitly asked to be *researched* before building. Both of
+those were then built as a follow-up once the research gave a concrete
+design: a right-click "Add Radial" on a conveyor node (a dashed
+swept-arc, the convention real site/layout drawings use since no
+standard symbol exists for a radial stacker), and the two scoped gaps
+the snapping audit found against draw.io/Figma-class tools (guide lines
+clipped to the aligned shapes' own span instead of the whole canvas, and
+a new equal-spacing guide). Full detail, including the scoping rules,
+the push-vs-pull decision on templates (built as pull: each manager
+duplicates their own independent copy), and the research behind both
+later items: `PHASE-8B-SPEC.md`.
 
 **Tested:** `product-lines.spec.js`, `plant-templates.spec.js`,
-`canvas-measurement.spec.js` (see "Automated test suite" below) — all
-passed on the first full run; no regressions in the existing suite.
+`canvas-measurement.spec.js`, `canvas-radial.spec.js`,
+`canvas-snap-guides.spec.js` (see "Automated test suite" below) — all
+passed; no regressions in the existing suite.
 
 ## Automated test suite
 
@@ -839,6 +847,17 @@ database via Playwright's `webServer`, with a bootstrap admin account
 - `canvas-measurement.spec.js` — Phase 8b: the measurement tool's
   default label and tick-mark rendering, label editing as its own undo
   step, and that `kind`/`label` round-trip through save/load intact.
+- `canvas-radial.spec.js` — Phase 8b: "Add Radial" only offered on a
+  conveying-category node, `toggleRadial()`'s default fields and
+  removal, arc/spoke/handle render counts, dragging the angle handle
+  through a real mousedown/mousemove/mouseup sequence, and that
+  `radial` round-trips through save/load intact.
+- `canvas-snap-guides.spec.js` — Phase 8b: the existing alignment
+  snap still works, a guide's rendered extent is clipped to the real
+  boxes instead of ±5000px, an equal-spacing match renders two equal
+  gaps, equal spacing correctly declines when the neighbors aren't in
+  the same row, and alignment wins outright over equal-spacing when a
+  position would satisfy both.
 
 **A real bug this suite caught in itself, not the app:** the first version
 used a Playwright `globalSetup` to wipe the temp data directory before
